@@ -1,0 +1,38 @@
+appId: io.github.mstfmert.shelfwise
+name: Scans several products and adds them all at once
+tags:
+  - network
+---
+- runFlow: subflows/launch-fresh.yaml
+- tapOn:
+    id: tab-scan
+- tapOn:
+    id: scan-mode-batch
+- assertVisible:
+    id: batch-tray
+- tapOn:
+    id: barcode-input
+- inputText: '5449000000996'
+- pressKey: Enter
+- extendedWaitUntil:
+    visible: '1 item scanned'
+    timeout: 20000
+- tapOn:
+    id: barcode-input
+- inputText: '3017620422003'
+- pressKey: Enter
+- extendedWaitUntil:
+    visible: '2 items scanned'
+    timeout: 20000
+- tapOn:
+    id: batch-review
+- assertVisible:
+    id: batch-draft-1
+- tapOn:
+    id: batch-add-all
+- extendedWaitUntil:
+    visible: '2 items added to your pantry'
+    timeout: 10000
+- assertVisible:
+    id: pantry-count
+    text: '(?i)2 items'

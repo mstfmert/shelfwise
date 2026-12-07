@@ -1,0 +1,37 @@
+appId: io.github.mstfmert.shelfwise
+name: Shops from the list and puts the cart away in one go
+---
+- runFlow: subflows/launch-fresh.yaml
+- tapOn:
+    id: today-shopping
+- assertVisible:
+    id: shopping-empty
+- tapOn:
+    id: shopping-input
+- inputText: Milk
+- pressKey: Enter
+- tapOn:
+    id: shopping-input
+- inputText: Bread
+- pressKey: Enter
+- assertVisible: 'To buy · 2'
+# Milk goes in the cart; Bread stays on the list.
+- tapOn: 'Milk'
+- assertVisible: 'In cart · 1'
+- tapOn:
+    id: shopping-put-away
+- assertVisible:
+    id: batch-draft-0
+- tapOn:
+    id: batch-quick-0-weeks2
+- tapOn:
+    id: batch-add-all
+- extendedWaitUntil:
+    visible: '1 item added to your pantry'
+    timeout: 10000
+- assertVisible: 'Milk'
+# The bought line left the list; the cart badge counts what is still to buy.
+- tapOn:
+    id: pantry-shopping
+- assertVisible: 'Bread'
+- assertNotVisible: 'Milk'

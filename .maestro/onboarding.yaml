@@ -1,0 +1,32 @@
+appId: io.github.mstfmert.shelfwise
+name: Walks through the introduction on first launch
+---
+- launchApp:
+    clearState: true
+    permissions:
+      camera: deny
+      notifications: allow
+- extendedWaitUntil:
+    visible:
+      id: onboarding-page-scan
+    timeout: 60000
+- assertVisible: 'Scan as you put things away'
+- tapOn:
+    id: onboarding-next
+- assertVisible: 'Use things before they go off'
+- tapOn:
+    id: onboarding-next
+- assertVisible: 'Never run out'
+- assertNotVisible:
+    id: onboarding-skip
+- tapOn:
+    id: onboarding-start
+- assertVisible:
+    id: today-empty
+# The introduction is shown once: a restart goes straight to Today.
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: today-empty
+    timeout: 30000

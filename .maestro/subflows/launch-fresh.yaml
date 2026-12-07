@@ -8,7 +8,14 @@ appId: io.github.mstfmert.shelfwise
       camera: deny
       notifications: allow
 # A debug build fetches its JavaScript from Metro on first launch.
+# A fresh install opens on the introduction; onboarding.yaml covers it.
+- extendedWaitUntil:
+    visible:
+      id: onboarding-skip
+    timeout: 60000
+- tapOn:
+    id: onboarding-skip
 - extendedWaitUntil:
     visible:
       id: today-empty
-    timeout: 60000
+    timeout: 10000

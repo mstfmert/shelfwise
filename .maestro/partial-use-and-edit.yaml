@@ -1,5 +1,5 @@
 appId: io.github.mstfmert.shelfwise
-name: Uses part of a multipack, then moves the rest to the freezer
+name: Uses part of a multipack, then moves the rest to the freezer and adds a price
 tags:
   - network
 ---
@@ -31,10 +31,22 @@ tags:
     id: item-location-freezer
 - assertVisible:
     id: freezer-hint
+- scrollUntilVisible:
+    element:
+      id: item-price
+- tapOn:
+    id: item-price
+- inputText: '2.49'
+- scrollUntilVisible:
+    element:
+      id: save-item
 - tapOn:
     id: save-item
-# Saving returns to the item page, which shows the new place.
+# Saving returns to the item page, which shows the new place and the price.
 - assertVisible: 'Freezer'
+- assertVisible:
+    id: item-price
+    text: '.*2.49.*'
 - back
 - tapOn:
     id: tab-pantry
