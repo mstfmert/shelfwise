@@ -15,6 +15,8 @@ module.exports = defineConfig([
     rules: {
       '@typescript-eslint/no-explicit-any': 'error',
       '@typescript-eslint/no-non-null-assertion': 'error',
+      // TypeScript already checks namespace members (and understands re-exported enums).
+      'import/namespace': 'off',
     },
   },
   // Every user-visible string must go through i18n.
