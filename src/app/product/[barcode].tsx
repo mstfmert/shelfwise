@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { OffError, type OffErrorKind } from '@/api/openFoodFacts';
 import { productName, tagLabel, type Nutrients, type Product } from '@/api/product';
 import { useProduct } from '@/data/queries';
+import { useAddToList } from '@/data/useAddToList';
 import { nutrientLevel, type LevelledNutrient } from '@/domain/nutrition';
 import { AppText } from '@/ui/components/AppText';
 import { Button } from '@/ui/components/Button';
@@ -145,6 +146,7 @@ export default function ProductScreen() {
   const palette = usePalette();
   const insets = useSafeAreaInsets();
   const query = useProduct(barcode);
+  const addToList = useAddToList();
 
   if (query.isPending) {
     return (
@@ -260,8 +262,26 @@ export default function ProductScreen() {
         ]}
       >
         <Button
+          label={t('product.addToList')}
+          icon="cart-plus"
+          iconOnly
+          variant="secondary"
+          loading={addToList.isPending}
+          style={styles.footerSecondary}
+          testID="product-add-to-list"
+          onPress={() =>
+            addToList.add({
+              name,
+              barcode: product.barcode,
+              brand: product.brand,
+              imageUrl: product.imageUrl,
+            })
+          }
+        />
+        <Button
           label={t('product.addToPantry')}
           icon="plus"
+          style={styles.footerPrimary}
           testID="add-to-pantry"
           onPress={() =>
             router.push({
@@ -313,5 +333,17 @@ const styles = StyleSheet.create({
   },
   level: { borderRadius: radius.pill, paddingHorizontal: spacing.sm, paddingVertical: 2 },
   source: { textAlign: 'center' },
-  footer: { position: 'absolute', left: 0, right: 0, bottom: 0, padding: spacing.md, borderTopWidth: 1 },
+  footer: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    padding: spacing.md,
+    borderTopWidth: 1,
+    flexDirection: 'row',
+    gap: spacing.sm,
+  },
+  // A round icon button beside the main action, so long labels ("Zum Vorrat hinzufügen") still fit.
+  footerSecondary: { width: 52, height: 52 },
+  footerPrimary: { flex: 1 },
 });

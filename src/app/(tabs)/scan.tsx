@@ -1,3 +1,4 @@
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useNetInfo } from '@react-native-community/netinfo';
 import { CameraView, useCameraPermissions, type BarcodeScanningResult } from 'expo-camera';
 import { router, useIsFocused } from 'expo-router';
@@ -14,24 +15,32 @@ import {
   View,
 } from 'react-native';
 
+import { useBatchScan } from '@/data/useBatchScan';
 import { isValidGtin, normalizeBarcode } from '@/domain/barcode';
+import { useBatchStore } from '@/state/batchStore';
 import { AppText } from '@/ui/components/AppText';
 import { Button } from '@/ui/components/Button';
 import { Card } from '@/ui/components/Card';
+import { SegmentedControl } from '@/ui/components/SegmentedControl';
 import { MIN_TOUCH_TARGET, radius, spacing, typography, usePalette } from '@/ui/theme';
 
 const BARCODE_TYPES = ['ean13', 'ean8', 'upc_a'] as const;
+/** In batch mode the same code is ignored for this long, so one scan is not counted twice. */
+const REPEAT_SCAN_MS = 2500;
+
+type ScanMode = 'single' | 'batch';
 
 function openProduct(code: string) {
   router.push({ pathname: '/product/[barcode]', params: { barcode: code } });
 }
 
-function Scanner() {
+function Scanner({ onCode, continuous }: { onCode: (code: string) => void; continuous: boolean }) {
   const { t } = useTranslation();
   const palette = usePalette();
   const [permission, requestPermission] = useCameraPermissions();
   const isFocused = useIsFocused();
   const lockedRef = useRef(false);
+  const lastRef = useRef<{ code: string; at: number } | null>(null);
 
   // Allow a new scan each time the user comes back to this tab.
   useEffect(() => {
@@ -42,11 +51,18 @@ function Scanner() {
     ({ data }: BarcodeScanningResult) => {
       const code = normalizeBarcode(data);
       if (lockedRef.current || !isValidGtin(code)) return;
-      lockedRef.current = true;
+      if (continuous) {
+        const now = Date.now();
+        const last = lastRef.current;
+        if (last && last.code === code && now - last.at < REPEAT_SCAN_MS) return;
+        lastRef.current = { code, at: now };
+      } else {
+        lockedRef.current = true;
+      }
       AccessibilityInfo.announceForAccessibility(t('scan.scanned', { code }));
-      openProduct(code);
+      onCode(code);
     },
-    [t],
+    [t, onCode, continuous],
   );
 
   if (!permission) return <View style={[styles.camera, { backgroundColor: palette.surfaceMuted }]} />;
@@ -98,12 +114,56 @@ function Scanner() {
   );
 }
 
+function BatchTray() {
+  const { t } = useTranslation();
+  const palette = usePalette();
+  const drafts = useBatchStore((s) => s.drafts);
+  const count = drafts.reduce((sum, draft) => sum + draft.quantity, 0);
+  return (
+    <Card style={styles.tray} testID="batch-tray">
+      <View style={[styles.trayIcon, { backgroundColor: palette.primaryContainer }]}>
+        <MaterialCommunityIcons
+          name="tray-full"
+          size={22}
+          color={palette.onPrimaryContainer}
+          importantForAccessibility="no"
+        />
+      </View>
+      <View style={styles.trayText}>
+        <AppText variant="bodyStrong" accessibilityLiveRegion="polite" testID="batch-count">
+          {t('scan.batchCount', { count })}
+        </AppText>
+        <AppText variant="caption" muted>
+          {t('scan.batchHint')}
+        </AppText>
+      </View>
+      <Button
+        label={t('scan.review')}
+        compact
+        disabled={drafts.length === 0}
+        onPress={() => router.push('/batch')}
+        testID="batch-review"
+      />
+    </Card>
+  );
+}
+
 export default function ScanScreen() {
   const { t } = useTranslation();
   const palette = usePalette();
   const { isConnected } = useNetInfo();
   const [code, setCode] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [mode, setMode] = useState<ScanMode>('single');
+  const addToBatch = useBatchScan();
+
+  const onCode = useCallback(
+    (value: string) => {
+      if (mode === 'batch') void addToBatch(value);
+      else openProduct(value);
+    },
+    [mode, addToBatch],
+  );
 
   const submit = () => {
     const normalized = normalizeBarcode(code);
@@ -115,7 +175,7 @@ export default function ScanScreen() {
     }
     setError(null);
     setCode('');
-    openProduct(normalized);
+    onCode(normalized);
   };
 
   return (
@@ -131,7 +191,20 @@ export default function ScanScreen() {
           </View>
         ) : null}
 
-        <Scanner />
+        <SegmentedControl
+          segments={[
+            { value: 'single', label: t('scan.modeSingle'), icon: 'barcode' },
+            { value: 'batch', label: t('scan.modeBatch'), icon: 'barcode-scan' },
+          ]}
+          value={mode}
+          onChange={setMode}
+          accessibilityLabel={t('scan.modeLabel')}
+          testIDPrefix="scan-mode"
+        />
+
+        <Scanner onCode={onCode} continuous={mode === 'batch'} />
+
+        {mode === 'batch' ? <BatchTray /> : null}
 
         <Card>
           <AppText variant="label" nativeID="manual-label">
@@ -182,6 +255,9 @@ export default function ScanScreen() {
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   content: { padding: spacing.lg, gap: spacing.lg },
+  tray: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  trayIcon: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  trayText: { flex: 1, gap: 2 },
   banner: { borderRadius: radius.md, padding: spacing.md },
   camera: {
     aspectRatio: 1,

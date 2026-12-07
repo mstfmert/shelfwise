@@ -2,8 +2,10 @@ import { SQLiteProvider, useSQLiteContext, type SQLiteDatabase } from 'expo-sqli
 import { useMemo, type ReactNode } from 'react';
 
 import { migrate } from '@/db/migrations';
+import { createBackupRepository } from '@/db/backupRepository';
 import { createPantryRepository } from '@/db/pantryRepository';
 import { createProductCache } from '@/db/productCache';
+import { createShoppingRepository } from '@/db/shoppingRepository';
 
 export const DATABASE_NAME = 'shelfwise.db';
 
@@ -22,5 +24,13 @@ export function DatabaseProvider({ children }: { children: ReactNode }) {
 
 export function useRepositories() {
   const db = useSQLiteContext();
-  return useMemo(() => ({ pantry: createPantryRepository(db), productCache: createProductCache(db) }), [db]);
+  return useMemo(
+    () => ({
+      pantry: createPantryRepository(db),
+      productCache: createProductCache(db),
+      shopping: createShoppingRepository(db),
+      backups: createBackupRepository(db),
+    }),
+    [db],
+  );
 }

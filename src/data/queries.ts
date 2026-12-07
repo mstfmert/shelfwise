@@ -2,7 +2,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { OffError } from '@/api/openFoodFacts';
 import { addDays, toLocalDate, type LocalDate } from '@/domain/dates';
+import type { StockUpItem } from '@/db/pantryRepository';
 import type { ConsumeResult, ItemOutcome, NewPantryItem, PantryItemChanges } from '@/domain/pantry';
+import type { NewShoppingItem, ShoppingItem } from '@/domain/shopping';
 
 import { useRepositories } from './database';
 import { loadProduct } from './productLoader';
@@ -13,6 +15,7 @@ export const queryKeys = {
   activeItems: ['pantry', 'active'] as const,
   item: (id: number) => ['pantry', 'item', id] as const,
   resolvedItems: (since: LocalDate) => ['pantry', 'resolved', since] as const,
+  shopping: ['shopping'] as const,
 };
 
 const MAX_PRODUCT_RETRIES = 2;
@@ -116,4 +119,66 @@ export function useReopenItem() {
 export function useRemoveItem() {
   const { pantry } = useRepositories();
   return usePantryMutation((id: number) => pantry.remove(id));
+}
+
+/** Adds a batch (after shopping or a batch scan); lines it came from leave the shopping list. */
+export function useStockUp() {
+  const { pantry } = useRepositories();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (items: readonly StockUpItem[]) => pantry.stockUp(items, toLocalDate(new Date())),
+    networkMode: 'always',
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.pantry }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.shopping }),
+      ]),
+  });
+}
+
+export function useShoppingList() {
+  const { shopping } = useRepositories();
+  return useQuery({
+    queryKey: queryKeys.shopping,
+    queryFn: () => shopping.list(),
+    networkMode: 'always',
+  });
+}
+
+function useShoppingMutation<TVariables, TResult>(mutationFn: (variables: TVariables) => Promise<TResult>) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn,
+    networkMode: 'always',
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.shopping }),
+  });
+}
+
+export function useAddToShoppingList() {
+  const { shopping } = useRepositories();
+  return useShoppingMutation((item: NewShoppingItem) => shopping.add(item, toLocalDate(new Date())));
+}
+
+export function useSetShoppingChecked() {
+  const { shopping } = useRepositories();
+  return useShoppingMutation(({ id, checked }: { id: number; checked: boolean }) =>
+    shopping.setChecked(id, checked),
+  );
+}
+
+export function useSetShoppingQuantity() {
+  const { shopping } = useRepositories();
+  return useShoppingMutation(({ id, quantity }: { id: number; quantity: number }) =>
+    shopping.setQuantity(id, quantity),
+  );
+}
+
+export function useRemoveShoppingItem() {
+  const { shopping } = useRepositories();
+  return useShoppingMutation((id: number) => shopping.remove(id));
+}
+
+export function useRestoreShoppingItem() {
+  const { shopping } = useRepositories();
+  return useShoppingMutation((item: ShoppingItem) => shopping.restore(item));
 }

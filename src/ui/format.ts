@@ -1,3 +1,4 @@
+import { getLocales } from 'expo-localization';
 import type { TFunction } from 'i18next';
 
 import { atLocalTime, type LocalDate } from '@/domain/dates';
@@ -37,4 +38,28 @@ export function formatAmount(value: number, unit: 'kcal' | 'g', language: string
 
 export function formatNumber(value: number, language: string): string {
   return new Intl.NumberFormat(language, { maximumFractionDigits: 1 }).format(value);
+}
+
+/** The device's currency (from its region), or euros when it has none. */
+export function deviceCurrency(): string {
+  return getLocales().find((locale) => locale.currencyCode)?.currencyCode ?? 'EUR';
+}
+
+/** Minor units as money, e.g. 249 → "$2.49" or "2,49 €". */
+export function formatMoney(cents: number, language: string, currency: string = deviceCurrency()): string {
+  return new Intl.NumberFormat(language, { style: 'currency', currency }).format(cents / 100);
+}
+
+/** "." or "," — what the language writes between whole and decimal parts. */
+export function decimalSeparator(language: string): string {
+  return (
+    new Intl.NumberFormat(language).formatToParts(1.5).find((part) => part.type === 'decimal')?.value ?? '.'
+  );
+}
+
+/** "09:00" or "9:00 AM", as the language writes times. */
+export function formatTime(hour: number, minute: number, language: string): string {
+  return new Intl.DateTimeFormat(language, { hour: 'numeric', minute: '2-digit' }).format(
+    new Date(2026, 0, 1, hour, minute),
+  );
 }

@@ -2,7 +2,7 @@ import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 
 import type { PantryItem } from '@/domain/pantry';
-import { planReminders } from '@/domain/reminders';
+import { planReminders, type ReminderTime } from '@/domain/reminders';
 
 export const EXPIRY_CHANNEL_ID = 'expiry-reminders';
 /** iOS keeps at most 64 pending local notifications per app. */
@@ -44,13 +44,14 @@ export async function syncReminders(
   items: readonly PantryItem[],
   daysBefore: number,
   texts: ReminderTexts,
+  time?: ReminderTime,
   now: Date = new Date(),
 ): Promise<number> {
   await Notifications.cancelAllScheduledNotificationsAsync();
   if (!(await hasNotificationPermission())) return 0;
   await ensureChannel(texts.channelName);
 
-  const plan = planReminders(items, daysBefore, now).slice(0, MAX_SCHEDULED);
+  const plan = planReminders(items, daysBefore, now, time).slice(0, MAX_SCHEDULED);
   for (const reminder of plan) {
     await Notifications.scheduleNotificationAsync({
       content: {

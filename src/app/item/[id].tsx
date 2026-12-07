@@ -5,6 +5,7 @@ import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useItem } from '@/data/queries';
+import { useAddToList } from '@/data/useAddToList';
 import { useItemActions } from '@/data/useItemActions';
 import { useToday } from '@/data/useToday';
 import { daysUntilExpiry, getExpiryStatus } from '@/domain/expiry';
@@ -17,7 +18,7 @@ import { ExpiryPill } from '@/ui/components/ExpiryPill';
 import { Stepper } from '@/ui/components/Stepper';
 import { StateView } from '@/ui/components/StateView';
 import { LOCATION_ICONS, Thumbnail } from '@/ui/components/Thumbnail';
-import { expiryText, formatDate } from '@/ui/format';
+import { expiryText, formatDate, formatMoney } from '@/ui/format';
 import { haptics } from '@/ui/haptics';
 import { spacing, usePalette } from '@/ui/theme';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
@@ -31,6 +32,7 @@ export default function ItemScreen() {
   const today = useToday();
   const { data: item, isPending } = useItem(itemId);
   const { consume, remove, isPending: isConsuming } = useItemActions();
+  const addToList = useAddToList();
   // `null` means everything; for a multipack the user can lower it.
   const [amount, setAmount] = useState<number | null>(null);
 
@@ -112,6 +114,27 @@ export default function ItemScreen() {
             {t('pantry.quantity', { count: item.quantity })}
           </AppText>
         </View>
+        {item.priceCents !== null ? (
+          <>
+            <View style={[styles.divider, { backgroundColor: palette.hairline }]} />
+            <View style={styles.fact}>
+              <View style={[styles.well, { backgroundColor: palette.surfaceMuted }]}>
+                <MaterialCommunityIcons
+                  name="tag-outline"
+                  size={22}
+                  color={palette.textMuted}
+                  importantForAccessibility="no"
+                />
+              </View>
+              <AppText variant="bodyStrong" style={styles.factText}>
+                {t('item.price')}
+              </AppText>
+              <AppText variant="heading" testID="item-price">
+                {formatMoney(item.priceCents, i18n.language)}
+              </AppText>
+            </View>
+          </>
+        ) : null}
       </Card>
 
       <Card>
@@ -151,6 +174,22 @@ export default function ItemScreen() {
           />
         </View>
       </Card>
+
+      <Button
+        label={t('item.addToList')}
+        icon="cart-plus"
+        variant="secondary"
+        loading={addToList.isPending}
+        onPress={() =>
+          addToList.add({
+            name: item.name,
+            barcode: item.barcode,
+            brand: item.brand,
+            imageUrl: item.imageUrl,
+          })
+        }
+        testID="item-add-to-list"
+      />
 
       <View style={styles.actions}>
         <Button

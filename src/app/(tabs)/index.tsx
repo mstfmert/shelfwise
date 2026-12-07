@@ -7,11 +7,12 @@ import Animated, { FadeInDown, ReduceMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
-import { useActiveItems, useResolvedItems } from '@/data/queries';
+import { useActiveItems, useResolvedItems, useShoppingList } from '@/data/queries';
 import { useItemActions } from '@/data/useItemActions';
 import { useToday } from '@/data/useToday';
 import { atLocalTime } from '@/domain/dates';
 import { countByStatus, daysUntilExpiry, getExpiryStatus, sortByExpiry } from '@/domain/expiry';
+import { moneySince, startOfMonth } from '@/domain/money';
 import { STORAGE_LOCATIONS, type PantryItem } from '@/domain/pantry';
 import { countByLocation } from '@/domain/search';
 import { monthlyOutcomes, wasteRate } from '@/domain/stats';
@@ -24,7 +25,7 @@ import { ProgressRing } from '@/ui/components/ProgressRing';
 import { SectionHeader } from '@/ui/components/SectionHeader';
 import { Skeleton } from '@/ui/components/Skeleton';
 import { LOCATION_ICONS, Thumbnail } from '@/ui/components/Thumbnail';
-import { expiryText, formatPercent } from '@/ui/format';
+import { expiryText, formatMoney, formatPercent } from '@/ui/format';
 import { haptics } from '@/ui/haptics';
 import { elevation, fonts, MIN_TOUCH_TARGET, radius, spacing, usePalette, type Palette } from '@/ui/theme';
 
@@ -211,11 +212,21 @@ function MonthCard() {
   const current = month[0] ?? { used: 0, wasted: 0 };
   const rate = wasteRate(month);
   const total = current.used + current.wasted;
+  const money = useMemo(() => moneySince(resolved, startOfMonth(today)), [resolved, today]);
+  const wastedMoney =
+    money.wastedCents > 0
+      ? t('today.moneyWasted', { amount: formatMoney(money.wastedCents, i18n.language) })
+      : null;
 
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${t('today.thisMonth')}: ${current.used} ${t('today.used')}, ${current.wasted} ${t('today.wasted')}`}
+      accessibilityLabel={[
+        `${t('today.thisMonth')}: ${current.used} ${t('today.used')}, ${current.wasted} ${t('today.wasted')}`,
+        wastedMoney,
+      ]
+        .filter(Boolean)
+        .join('. ')}
       accessibilityHint={t('stats.showItems')}
       onPress={() => router.navigate('/stats')}
       testID="today-month"
@@ -253,6 +264,67 @@ function MonthCard() {
             <View style={{ flex: current.wasted, backgroundColor: palette.wasted }} />
           </View>
         ) : null}
+        {wastedMoney ? (
+          <View style={styles.moneyRow}>
+            <MaterialCommunityIcons
+              name="cash-remove"
+              size={18}
+              color={palette.wasted}
+              importantForAccessibility="no"
+            />
+            <AppText variant="label" color={palette.wasted} testID="today-money-wasted">
+              {wastedMoney}
+            </AppText>
+          </View>
+        ) : null}
+      </Card>
+    </Pressable>
+  );
+}
+
+function ShoppingCard() {
+  const { t } = useTranslation();
+  const palette = usePalette();
+  const { data: list = [] } = useShoppingList();
+  const toBuy = list.filter((item) => !item.checked).length;
+  const preview = list
+    .filter((item) => !item.checked)
+    .slice(0, 3)
+    .map((item) => item.name)
+    .join(', ');
+  const subtitle = toBuy > 0 ? t('today.shoppingCount', { count: toBuy }) : t('today.shoppingEmpty');
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${t('today.shopping')}, ${subtitle}`}
+      onPress={() => router.push('/shopping')}
+      style={({ pressed }) => pressed && styles.pressed}
+      testID="today-shopping"
+    >
+      <Card style={styles.shopping}>
+        <View style={[styles.well, { backgroundColor: palette.primaryContainer }]}>
+          <MaterialCommunityIcons
+            name="cart-outline"
+            size={22}
+            color={palette.onPrimaryContainer}
+            importantForAccessibility="no"
+          />
+        </View>
+        <View style={styles.flex}>
+          <AppText variant="bodyStrong">{subtitle}</AppText>
+          {preview ? (
+            <AppText variant="caption" muted numberOfLines={1}>
+              {preview}
+            </AppText>
+          ) : null}
+        </View>
+        <MaterialCommunityIcons
+          name="chevron-right"
+          size={24}
+          color={palette.textMuted}
+          importantForAccessibility="no"
+        />
       </Card>
     </Pressable>
   );
@@ -390,6 +462,13 @@ export default function TodayScreen() {
           </Animated.View>
         </>
       )}
+
+      {isPending ? null : (
+        <Animated.View entering={enter(5)} style={styles.section}>
+          <SectionHeader title={t('today.shopping')} />
+          <ShoppingCard />
+        </Animated.View>
+      )}
     </ScrollView>
   );
 }
@@ -439,5 +518,7 @@ const styles = StyleSheet.create({
   monthRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xl },
   monthStat: { gap: 0 },
   rate: { marginLeft: 'auto', borderRadius: radius.md, padding: spacing.md, alignItems: 'flex-end' },
+  moneyRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, marginTop: spacing.md },
+  shopping: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   split: { flexDirection: 'row', height: 8, borderRadius: 4, overflow: 'hidden', marginTop: spacing.sm },
 });

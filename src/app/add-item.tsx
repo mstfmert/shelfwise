@@ -17,6 +17,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAddItem, useItem, useUpdateItem } from '@/data/queries';
 import { useToday } from '@/data/useToday';
 import { addDays, atLocalTime, toLocalDate, type LocalDate } from '@/domain/dates';
+import { parsePrice, priceToInput } from '@/domain/money';
 import {
   DEFAULT_LOCATION,
   MAX_QUANTITY,
@@ -37,7 +38,7 @@ import { Chip } from '@/ui/components/Chip';
 import { SegmentedControl } from '@/ui/components/SegmentedControl';
 import { Stepper } from '@/ui/components/Stepper';
 import { LOCATION_ICONS, Thumbnail } from '@/ui/components/Thumbnail';
-import { formatDate } from '@/ui/format';
+import { decimalSeparator, formatDate } from '@/ui/format';
 import { haptics } from '@/ui/haptics';
 import { MIN_TOUCH_TARGET, radius, spacing, typography, usePalette } from '@/ui/theme';
 
@@ -86,6 +87,10 @@ function ItemForm({ item, params }: { item: PantryItem | null; params: Params })
   const [location, setLocation] = useState<StorageLocation>(item?.location ?? DEFAULT_LOCATION);
   const [showPicker, setShowPicker] = useState(false);
   const [nameError, setNameError] = useState(false);
+  const separator = decimalSeparator(i18n.language);
+  const [priceText, setPriceText] = useState(() => priceToInput(item?.priceCents ?? null, separator));
+  const [priceError, setPriceError] = useState(false);
+  const priceExample = `2${separator}49`;
 
   const onPicked = (event: DateTimePickerEvent, date?: Date) => {
     setShowPicker(Platform.OS === 'ios');
@@ -102,9 +107,19 @@ function ItemForm({ item, params }: { item: PantryItem | null; params: Params })
       AccessibilityInfo.announceForAccessibility(t('addItem.nameRequired'));
       return;
     }
+    const priceCents = parsePrice(priceText);
+    if (priceCents === 'invalid') {
+      setPriceError(true);
+      haptics.warning();
+      AccessibilityInfo.announceForAccessibility(t('addItem.priceInvalid', { example: priceExample }));
+      return;
+    }
     try {
       if (item) {
-        await updateItem.mutateAsync({ id: item.id, changes: { name, quantity, expiryDate, location } });
+        await updateItem.mutateAsync({
+          id: item.id,
+          changes: { name, quantity, expiryDate, location, priceCents },
+        });
       } else {
         const newItem: NewPantryItem = {
           barcode: params.barcode || null,
@@ -114,6 +129,7 @@ function ItemForm({ item, params }: { item: PantryItem | null; params: Params })
           quantity,
           expiryDate,
           location,
+          priceCents,
         };
         await addItem.mutateAsync(newItem);
       }
@@ -209,6 +225,43 @@ function ItemForm({ item, params }: { item: PantryItem | null; params: Params })
             label={t('addItem.quantity')}
             testIDPrefix="quantity"
           />
+        </Card>
+
+        <Card style={styles.card}>
+          <AppText variant="label" nativeID="price-label">
+            {t('addItem.price')}
+          </AppText>
+          <TextInput
+            value={priceText}
+            onChangeText={(value) => {
+              setPriceText(value);
+              if (priceError) setPriceError(false);
+            }}
+            placeholder={t('addItem.pricePlaceholder', { example: priceExample })}
+            placeholderTextColor={palette.textMuted}
+            keyboardType="decimal-pad"
+            accessibilityLabel={t('addItem.price')}
+            accessibilityHint={t('addItem.priceHint')}
+            aria-labelledby="price-label"
+            aria-invalid={priceError}
+            maxLength={12}
+            style={[
+              styles.input,
+              {
+                color: palette.text,
+                backgroundColor: palette.surface,
+                borderColor: priceError ? palette.danger : palette.border,
+              },
+            ]}
+            testID="item-price"
+          />
+          <AppText
+            variant="caption"
+            color={priceError ? palette.danger : palette.textMuted}
+            testID={priceError ? 'price-error' : undefined}
+          >
+            {priceError ? t('addItem.priceInvalid', { example: priceExample }) : t('addItem.priceHint')}
+          </AppText>
         </Card>
 
         <Card style={styles.card}>

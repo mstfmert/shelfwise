@@ -1,11 +1,14 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { Tabs } from 'expo-router';
+import { router, Tabs } from 'expo-router';
 import { useTranslation } from 'react-i18next';
-import { StyleSheet, View, type ColorValue } from 'react-native';
+import { Pressable, StyleSheet, View, type ColorValue } from 'react-native';
+
+import { useShoppingList } from '@/data/queries';
+import { AppText } from '@/ui/components/AppText';
 
 import type { IconName } from '@/ui/components/Button';
 import { haptics } from '@/ui/haptics';
-import { fonts, radius, usePalette } from '@/ui/theme';
+import { fonts, MIN_TOUCH_TARGET, radius, spacing, usePalette } from '@/ui/theme';
 
 function tabIcon(name: IconName, activeName: IconName, prominent = false) {
   function TabIcon({ color, focused }: { color: ColorValue; focused: boolean }) {
@@ -28,6 +31,40 @@ function tabIcon(name: IconName, activeName: IconName, prominent = false) {
     );
   }
   return TabIcon;
+}
+
+/** Cart button in the pantry header, with the number of things still to buy. */
+function ShoppingButton() {
+  const { t } = useTranslation();
+  const palette = usePalette();
+  const { data: list = [] } = useShoppingList();
+  const toBuy = list.filter((item) => !item.checked).length;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={
+        toBuy > 0 ? t('pantry.openShoppingCount', { count: toBuy }) : t('pantry.openShopping')
+      }
+      onPress={() => router.push('/shopping')}
+      hitSlop={4}
+      style={({ pressed }) => [styles.headerButton, pressed && styles.pressed]}
+      testID="pantry-shopping"
+    >
+      <MaterialCommunityIcons
+        name="cart-outline"
+        size={24}
+        color={palette.text}
+        importantForAccessibility="no"
+      />
+      {toBuy > 0 ? (
+        <View style={[styles.badge, { backgroundColor: palette.primary, borderColor: palette.background }]}>
+          <AppText variant="caption" color={palette.onPrimary} style={styles.badgeText}>
+            {toBuy > 99 ? '99+' : String(toBuy)}
+          </AppText>
+        </View>
+      ) : null}
+    </Pressable>
+  );
 }
 
 export default function TabsLayout() {
@@ -71,6 +108,7 @@ export default function TabsLayout() {
           tabBarLabel: t('tabs.pantry'),
           tabBarAccessibilityLabel: t('tabs.pantry'),
           tabBarIcon: tabIcon('fridge-outline', 'fridge'),
+          headerRight: () => <ShoppingButton />,
           tabBarButtonTestID: 'tab-pantry',
         }}
       />
@@ -109,6 +147,28 @@ export default function TabsLayout() {
 }
 
 const styles = StyleSheet.create({
+  headerButton: {
+    width: MIN_TOUCH_TARGET,
+    height: MIN_TOUCH_TARGET,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: spacing.sm,
+    borderRadius: radius.pill,
+  },
+  pressed: { opacity: 0.6 },
+  badge: {
+    position: 'absolute',
+    top: 4,
+    right: 2,
+    minWidth: 20,
+    height: 20,
+    borderRadius: 10,
+    borderWidth: 2,
+    paddingHorizontal: 3,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  badgeText: { fontFamily: fonts.bold, fontSize: 11, lineHeight: 14 },
   indicator: {
     width: 56,
     height: 30,

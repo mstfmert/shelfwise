@@ -40,4 +40,9 @@ describe('planReminders', () => {
     const ids = planReminders([item(1, '2026-12-30'), item(2, '2026-12-15')], 1, now).map((r) => r.itemId);
     expect(ids).toEqual([2, 1]);
   });
+
+  it('uses the time of day the user picked', () => {
+    const [reminder] = planReminders([item(1, '2026-12-20')], 2, now, { hour: 18, minute: 30 });
+    expect(reminder?.fireAt).toEqual(new Date(2026, 11, 18, 18, 30));
+  });
 });

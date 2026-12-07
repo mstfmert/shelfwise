@@ -32,6 +32,22 @@ export const MIGRATIONS: readonly string[] = [
   ALTER TABLE pantry_items ADD COLUMN location TEXT NOT NULL DEFAULT 'fridge'
     CHECK (location IN ('fridge', 'freezer', 'pantry'));
   `,
+  // 3: what an item cost, and a shopping list.
+  `
+  ALTER TABLE pantry_items ADD COLUMN price_cents INTEGER
+    CHECK (price_cents IS NULL OR price_cents >= 0);
+
+  CREATE TABLE shopping_items (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL CHECK (length(trim(name)) > 0),
+    barcode TEXT,
+    brand TEXT,
+    image_url TEXT,
+    quantity INTEGER NOT NULL DEFAULT 1 CHECK (quantity >= 1),
+    checked INTEGER NOT NULL DEFAULT 0 CHECK (checked IN (0, 1)),
+    added_at TEXT NOT NULL
+  );
+  `,
 ];
 
 export const LATEST_SCHEMA_VERSION = MIGRATIONS.length;

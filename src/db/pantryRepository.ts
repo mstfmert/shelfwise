@@ -1,4 +1,5 @@
 import type { LocalDate } from '@/domain/dates';
+import { splitPrice } from '@/domain/money';
 import {
   DEFAULT_LOCATION,
   type ConsumeResult,
@@ -11,6 +12,7 @@ import {
 } from '@/domain/pantry';
 
 import type { SqlDatabase } from './sql';
+import { inTransaction } from './transaction';
 
 interface PantryRow {
   id: number;
@@ -22,9 +24,13 @@ interface PantryRow {
   expiry_date: string;
   added_at: string;
   location: StorageLocation;
+  price_cents: number | null;
   state: ItemState;
   resolved_at: string | null;
 }
+
+/** An item to add in a batch; one taken from the shopping list names it. */
+export type StockUpItem = NewPantryItem & { shoppingItemId?: number | null };
 
 function toItem(row: PantryRow): PantryItem {
   return {
@@ -37,21 +43,10 @@ function toItem(row: PantryRow): PantryItem {
     expiryDate: row.expiry_date as LocalDate,
     addedAt: row.added_at as LocalDate,
     location: row.location,
+    priceCents: row.price_cents,
     state: row.state,
     resolvedAt: row.resolved_at as LocalDate | null,
   };
-}
-
-async function inTransaction<T>(db: SqlDatabase, work: () => Promise<T>): Promise<T> {
-  await db.execAsync('BEGIN');
-  try {
-    const result = await work();
-    await db.execAsync('COMMIT');
-    return result;
-  } catch (error) {
-    await db.execAsync('ROLLBACK');
-    throw error;
-  }
 }
 
 export function createPantryRepository(db: SqlDatabase) {
@@ -61,6 +56,12 @@ export function createPantryRepository(db: SqlDatabase) {
         `SELECT * FROM pantry_items WHERE state = 'active' ORDER BY expiry_date, name, id`,
         [],
       );
+      return rows.map(toItem);
+    },
+
+    /** Every item, resolved ones included, oldest first (for backups). */
+    async listAll(): Promise<PantryItem[]> {
+      const rows = await db.getAllAsync<PantryRow>('SELECT * FROM pantry_items ORDER BY id', []);
       return rows.map(toItem);
     },
 
@@ -80,8 +81,9 @@ export function createPantryRepository(db: SqlDatabase) {
 
     async add(item: NewPantryItem, today: LocalDate): Promise<number> {
       const result = await db.runAsync(
-        `INSERT INTO pantry_items (barcode, name, brand, image_url, quantity, expiry_date, added_at, location)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO pantry_items
+           (barcode, name, brand, image_url, quantity, expiry_date, added_at, location, price_cents)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           item.barcode,
           item.name.trim(),
@@ -91,6 +93,7 @@ export function createPantryRepository(db: SqlDatabase) {
           item.expiryDate,
           today,
           item.location ?? DEFAULT_LOCATION,
+          item.priceCents ?? null,
         ],
       );
       return result.lastInsertRowId;
@@ -99,9 +102,9 @@ export function createPantryRepository(db: SqlDatabase) {
     /** Changes an item that is still in the pantry. Returns `false` when it is not active. */
     async update(id: number, changes: PantryItemChanges): Promise<boolean> {
       const result = await db.runAsync(
-        `UPDATE pantry_items SET name = ?, quantity = ?, expiry_date = ?, location = ?
+        `UPDATE pantry_items SET name = ?, quantity = ?, expiry_date = ?, location = ?, price_cents = ?
          WHERE id = ? AND state = 'active'`,
-        [changes.name.trim(), changes.quantity, changes.expiryDate, changes.location, id],
+        [changes.name.trim(), changes.quantity, changes.expiryDate, changes.location, changes.priceCents, id],
       );
       return result.changes === 1;
     },
@@ -118,8 +121,8 @@ export function createPantryRepository(db: SqlDatabase) {
     /**
      * Takes `amount` pieces out of an active item. Taking all of them resolves
      * the item; taking fewer splits off a resolved copy with that quantity, so
-     * statistics count exactly what was used or wasted. Returns `null` when the
-     * item is not active.
+     * statistics count exactly what was used or wasted. The price is split in
+     * the same proportion. Returns `null` when the item is not active.
      */
     async consume(
       id: number,
@@ -134,15 +137,20 @@ export function createPantryRepository(db: SqlDatabase) {
           await repository.resolve(id, outcome, today);
           return { kind: 'all', id };
         }
-        await db.runAsync('UPDATE pantry_items SET quantity = quantity - ? WHERE id = ?', [amount, id]);
+        const priceCents = splitPrice(item.priceCents, amount, item.quantity);
+        await db.runAsync(
+          `UPDATE pantry_items SET quantity = quantity - ?, price_cents = price_cents - ? WHERE id = ?`,
+          [amount, priceCents ?? 0, id],
+        );
         const inserted = await db.runAsync(
           `INSERT INTO pantry_items
-             (barcode, name, brand, image_url, quantity, expiry_date, added_at, location, state, resolved_at)
-           SELECT barcode, name, brand, image_url, ?, expiry_date, added_at, location, ?, ?
+             (barcode, name, brand, image_url, quantity, expiry_date, added_at, location, price_cents,
+              state, resolved_at)
+           SELECT barcode, name, brand, image_url, ?, expiry_date, added_at, location, ?, ?, ?
            FROM pantry_items WHERE id = ?`,
-          [amount, outcome, today, id],
+          [amount, priceCents, outcome, today, id],
         );
-        return { kind: 'partial', id, resolvedId: inserted.lastInsertRowId, amount };
+        return { kind: 'partial', id, resolvedId: inserted.lastInsertRowId, amount, priceCents };
       });
     },
 
@@ -154,10 +162,10 @@ export function createPantryRepository(db: SqlDatabase) {
           result.resolvedId,
         ]);
         if (removed.changes !== 1) return false;
-        await db.runAsync('UPDATE pantry_items SET quantity = quantity + ? WHERE id = ?', [
-          result.amount,
-          result.id,
-        ]);
+        await db.runAsync(
+          'UPDATE pantry_items SET quantity = quantity + ?, price_cents = price_cents + ? WHERE id = ?',
+          [result.amount, result.priceCents ?? 0, result.id],
+        );
         return true;
       });
     },
@@ -169,6 +177,24 @@ export function createPantryRepository(db: SqlDatabase) {
         [id],
       );
       return result.changes === 1;
+    },
+
+    /**
+     * Adds several items at once, after shopping or a batch scan, and takes
+     * those that came from the shopping list off it. Nothing is saved if one
+     * insert fails. Returns the new ids in order.
+     */
+    async stockUp(items: readonly StockUpItem[], today: LocalDate): Promise<number[]> {
+      return inTransaction(db, async () => {
+        const ids: number[] = [];
+        for (const { shoppingItemId, ...item } of items) {
+          ids.push(await repository.add(item, today));
+          if (shoppingItemId != null) {
+            await db.runAsync('DELETE FROM shopping_items WHERE id = ?', [shoppingItemId]);
+          }
+        }
+        return ids;
+      });
     },
 
     async remove(id: number): Promise<boolean> {

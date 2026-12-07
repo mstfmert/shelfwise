@@ -22,6 +22,7 @@ function item(overrides: Partial<PantryItem> = {}): PantryItem {
     expiryDate: '2026-12-08' as LocalDate,
     addedAt: '2026-12-01' as LocalDate,
     location: 'fridge',
+    priceCents: null,
     state: 'active',
     resolvedAt: null,
     ...overrides,

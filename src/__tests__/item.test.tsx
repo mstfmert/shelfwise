@@ -8,6 +8,7 @@ import { addDays, toLocalDate } from '@/domain/dates';
 import { migrate } from '@/db/migrations';
 import { createPantryRepository } from '@/db/pantryRepository';
 import { createProductCache } from '@/db/productCache';
+import { createShoppingRepository } from '@/db/shoppingRepository';
 import { openInMemoryDatabase } from '@/db/testing/nodeSqlite';
 import { useToastStore } from '@/state/toastStore';
 import { Snackbar } from '@/ui/components/Snackbar';
@@ -18,6 +19,7 @@ const mockDb = openInMemoryDatabase();
 const mockRepositories = {
   pantry: createPantryRepository(mockDb),
   productCache: createProductCache(mockDb),
+  shopping: createShoppingRepository(mockDb),
 };
 const mockParams = { id: '1' };
 jest.mock('@/data/database', () => ({ useRepositories: () => mockRepositories }));
@@ -27,7 +29,7 @@ jest.mock('expo-router', () => ({
   Stack: { Screen: () => null },
 }));
 
-const { pantry } = mockRepositories;
+const { pantry, shopping } = mockRepositories;
 const today = toLocalDate(new Date());
 
 function wrapper({ children }: { children: ReactNode }) {
@@ -55,7 +57,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   await mockDb.execAsync(
-    "DELETE FROM pantry_items; DELETE FROM sqlite_sequence WHERE name = 'pantry_items';",
+    'DELETE FROM pantry_items; DELETE FROM shopping_items; DELETE FROM sqlite_sequence;',
   );
   useToastStore.setState({ toast: null });
   jest.clearAllMocks();
@@ -71,6 +73,7 @@ async function addYoghurts() {
       quantity: 6,
       expiryDate: addDays(today, 2),
       location: 'fridge',
+      priceCents: 249,
     },
     today,
   );
@@ -104,6 +107,33 @@ describe('ItemScreen', () => {
     mockParams.id = '999';
     await render(<ItemScreen />, { wrapper });
     expect(await screen.findByText('This item is no longer in your pantry.')).toBeOnTheScreen();
+  });
+
+  it('shows the price and puts the item on the shopping list', async () => {
+    await addYoghurts();
+    await render(<ItemScreen />, { wrapper });
+
+    expect(await screen.findByTestId('item-price')).toHaveTextContent(/2.49/);
+    await act(async () => {
+      await fireEvent.press(screen.getByRole('button', { name: 'Add to shopping list' }));
+    });
+    await waitFor(() =>
+      expect(useToastStore.getState().toast?.message).toBe('Yoghurt added to your shopping list'),
+    );
+    expect(await shopping.list()).toEqual([
+      expect.objectContaining({ name: 'Yoghurt', brand: 'Dairy Co', quantity: 1, checked: false }),
+    ]);
+
+    // A second tap raises the quantity instead of adding a duplicate line.
+    await act(async () => {
+      await fireEvent.press(screen.getByRole('button', { name: 'Add to shopping list' }));
+    });
+    await waitFor(() =>
+      expect(useToastStore.getState().toast?.message).toBe(
+        'Yoghurt was already on the list. Quantity raised.',
+      ),
+    );
+    expect(await shopping.list()).toEqual([expect.objectContaining({ quantity: 2 })]);
   });
 
   it('opens the edit form', async () => {

@@ -34,6 +34,7 @@ function item(id: number, expiryDate: string): PantryItem {
     expiryDate: expiryDate as LocalDate,
     addedAt: '2026-12-01' as LocalDate,
     location: 'fridge',
+    priceCents: null,
     state: 'active',
     resolvedAt: null,
   };
@@ -45,7 +46,13 @@ beforeEach(() => jest.clearAllMocks());
 
 describe('syncReminders', () => {
   it('replaces existing reminders with one per item', async () => {
-    const count = await syncReminders([item(1, '2026-12-20'), item(2, '2026-12-10')], 2, texts, now);
+    const count = await syncReminders(
+      [item(1, '2026-12-20'), item(2, '2026-12-10')],
+      2,
+      texts,
+      undefined,
+      now,
+    );
 
     expect(count).toBe(2);
     expect(mocked.cancelAllScheduledNotificationsAsync).toHaveBeenCalledTimes(1);
@@ -61,14 +68,14 @@ describe('syncReminders', () => {
       canAskAgain: true,
     } as Notifications.NotificationPermissionsStatus);
 
-    await expect(syncReminders([item(1, '2026-12-20')], 2, texts, now)).resolves.toBe(0);
+    await expect(syncReminders([item(1, '2026-12-20')], 2, texts, undefined, now)).resolves.toBe(0);
     expect(mocked.cancelAllScheduledNotificationsAsync).toHaveBeenCalled();
     expect(mocked.scheduleNotificationAsync).not.toHaveBeenCalled();
   });
 
   it('stays under the platform limit of pending notifications', async () => {
     const many = Array.from({ length: 80 }, (_, i) => item(i + 1, '2026-12-30'));
-    await expect(syncReminders(many, 1, texts, now)).resolves.toBe(MAX_SCHEDULED);
+    await expect(syncReminders(many, 1, texts, undefined, now)).resolves.toBe(MAX_SCHEDULED);
     expect(mocked.scheduleNotificationAsync).toHaveBeenCalledTimes(MAX_SCHEDULED);
   });
 });

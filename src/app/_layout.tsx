@@ -23,7 +23,7 @@ import { DatabaseProvider } from '@/data/database';
 import { initI18n } from '@/i18n';
 import { initErrorReporting, isErrorReportingEnabled, reportError } from '@/monitoring/sentry';
 import { useReminderSync } from '@/notifications/useReminderSync';
-import { useSettingsStore } from '@/state/settingsStore';
+import { useSettingsHydrated, useSettingsStore } from '@/state/settingsStore';
 import { Snackbar } from '@/ui/components/Snackbar';
 import { fonts, usePalette } from '@/ui/theme';
 
@@ -61,6 +61,7 @@ function AppShell() {
   const insets = useSafeAreaInsets();
   const language = useSettingsStore((s) => s.language);
   const remindersRevision = useSettingsStore((s) => s.remindersRevision);
+  const onboardingDone = useSettingsStore((s) => s.onboardingDone);
 
   useAppFocus();
   useReminderSync(remindersRevision);
@@ -79,10 +80,17 @@ function AppShell() {
           contentStyle: { backgroundColor: palette.background },
         }}
       >
-        <Stack.Screen name="(tabs)" options={{ headerShown: false, title: t('tabs.today') }} />
-        <Stack.Screen name="product/[barcode]" options={{ title: t('product.title') }} />
-        <Stack.Screen name="item/[id]" options={{ title: t('item.title'), presentation: 'modal' }} />
-        <Stack.Screen name="add-item" options={{ title: t('addItem.title'), presentation: 'modal' }} />
+        <Stack.Protected guard={onboardingDone}>
+          <Stack.Screen name="(tabs)" options={{ headerShown: false, title: t('tabs.today') }} />
+          <Stack.Screen name="product/[barcode]" options={{ title: t('product.title') }} />
+          <Stack.Screen name="item/[id]" options={{ title: t('item.title'), presentation: 'modal' }} />
+          <Stack.Screen name="add-item" options={{ title: t('addItem.title'), presentation: 'modal' }} />
+          <Stack.Screen name="shopping" options={{ title: t('shopping.title') }} />
+          <Stack.Screen name="batch" options={{ title: t('batch.title'), presentation: 'modal' }} />
+        </Stack.Protected>
+        <Stack.Protected guard={!onboardingDone}>
+          <Stack.Screen name="onboarding" options={{ headerShown: false, animation: 'fade' }} />
+        </Stack.Protected>
       </Stack>
       <Snackbar bottomOffset={insets.bottom + 72} />
       <StatusBar style="auto" />
@@ -106,7 +114,9 @@ function RootLayout() {
     Inter_700Bold,
     Inter_800ExtraBold,
   });
-  const ready = fontsLoaded || fontError !== null;
+  // Settings are read from storage asynchronously; wait so the first screen is the right one.
+  const settingsReady = useSettingsHydrated();
+  const ready = (fontsLoaded || fontError !== null) && settingsReady;
   useEffect(() => {
     if (ready) void SplashScreen.hideAsync().catch(() => undefined);
   }, [ready]);

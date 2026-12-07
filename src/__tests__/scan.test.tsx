@@ -16,6 +16,9 @@ jest.mock('expo-camera', () => ({
 const mockNetInfo = { isConnected: true as boolean | null };
 jest.mock('@react-native-community/netinfo', () => ({ useNetInfo: () => mockNetInfo }));
 
+const mockAddToBatch = jest.fn();
+jest.mock('@/data/useBatchScan', () => ({ useBatchScan: () => mockAddToBatch }));
+
 beforeEach(() => {
   jest.clearAllMocks();
   mockNetInfo.isConnected = true;
@@ -48,6 +51,19 @@ describe('ScanScreen', () => {
 
     expect(screen.getByText(/not a valid barcode/)).toBeOnTheScreen();
     expect(router.push).not.toHaveBeenCalled();
+  });
+
+  it('collects typed barcodes into a batch in "Several" mode', async () => {
+    await render(<ScanScreen />);
+    await fireEvent.press(screen.getByRole('tab', { name: 'Several' }));
+    expect(screen.getByText('0 items scanned')).toBeOnTheScreen();
+
+    await fireEvent.changeText(screen.getByLabelText('Barcode number'), '5449000000996');
+    await fireEvent.press(screen.getByRole('button', { name: 'Look up' }));
+
+    expect(mockAddToBatch).toHaveBeenCalledWith('5449000000996');
+    expect(router.push).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Review' })).toBeDisabled();
   });
 
   it('tells the user when the device is offline', async () => {

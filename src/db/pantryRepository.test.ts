@@ -5,6 +5,7 @@ import type { NewPantryItem } from '@/domain/pantry';
 import { LATEST_SCHEMA_VERSION, MIGRATIONS, migrate } from './migrations';
 import { createPantryRepository } from './pantryRepository';
 import { createProductCache } from './productCache';
+import { createShoppingRepository } from './shoppingRepository';
 import { openInMemoryDatabase } from './testing/nodeSqlite';
 
 const d = (value: string) => value as LocalDate;
@@ -42,7 +43,7 @@ describe('migrate', () => {
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name",
       [],
     );
-    expect(tables.map((t) => t.name)).toEqual(['pantry_items', 'product_cache']);
+    expect(tables.map((t) => t.name)).toEqual(['pantry_items', 'product_cache', 'shopping_items']);
     db.close();
   });
 
@@ -117,6 +118,7 @@ describe('pantry repository', () => {
       quantity: 4,
       expiryDate: d('2027-01-05'),
       location: 'pantry' as const,
+      priceCents: 349,
     };
 
     await expect(pantry.update(id, changes)).resolves.toBe(true);
@@ -144,6 +146,56 @@ describe('pantry repository', () => {
     // A second undo finds nothing to revert.
     await expect(pantry.undoConsume(defined(result))).resolves.toBe(false);
     expect(await pantry.getById(id)).toMatchObject({ quantity: 6 });
+    db.close();
+  });
+
+  it('splits the price with the pieces, and puts it back on undo', async () => {
+    const { db, pantry } = await setup();
+    const id = await pantry.add(newItem({ quantity: 3, priceCents: 100 }), today);
+
+    const result = defined(await pantry.consume(id, 1, 'wasted', today));
+    expect(result).toMatchObject({ kind: 'partial', amount: 1, priceCents: 33 });
+    expect(await pantry.getById(id)).toMatchObject({ quantity: 2, priceCents: 67 });
+    expect(await pantry.listResolvedSince(today)).toMatchObject([{ quantity: 1, priceCents: 33 }]);
+
+    await pantry.undoConsume(result);
+    expect(await pantry.getById(id)).toMatchObject({ quantity: 3, priceCents: 100 });
+    db.close();
+  });
+
+  it('keeps an unpriced item unpriced when it is split', async () => {
+    const { db, pantry } = await setup();
+    const id = await pantry.add(newItem({ quantity: 3 }), today);
+    const result = defined(await pantry.consume(id, 2, 'used', today));
+    expect(result).toMatchObject({ priceCents: null });
+    expect(await pantry.getById(id)).toMatchObject({ quantity: 1, priceCents: null });
+    await pantry.undoConsume(result);
+    expect(await pantry.getById(id)).toMatchObject({ quantity: 3, priceCents: null });
+    db.close();
+  });
+
+  it('stocks up in one go and takes bought lines off the shopping list', async () => {
+    const { db, pantry } = await setup();
+    const shopping = createShoppingRepository(db);
+    const { id: milkLine } = await shopping.add({ name: 'Milk' }, today);
+    await shopping.add({ name: 'Bread' }, today);
+
+    const ids = await pantry.stockUp(
+      [
+        { ...newItem({ name: 'Milk', barcode: null }), shoppingItemId: milkLine },
+        newItem({ name: 'Cheese', priceCents: 450 }),
+      ],
+      today,
+    );
+    expect(ids).toHaveLength(2);
+    expect((await pantry.listActive()).map((i) => i.name).sort()).toEqual(['Cheese', 'Milk']);
+    expect((await shopping.list()).map((i) => i.name)).toEqual(['Bread']);
+
+    // A bad item rolls the whole batch back.
+    await expect(
+      pantry.stockUp([newItem({ name: 'Eggs' }), newItem({ name: ' ' })], today),
+    ).rejects.toThrow();
+    expect(await pantry.listActive()).toHaveLength(2);
     db.close();
   });
 
@@ -175,6 +227,24 @@ describe('schema upgrade', () => {
     expect(await createPantryRepository(db).listActive()).toMatchObject([
       { name: 'Milk', location: 'fridge' },
     ]);
+    db.close();
+  });
+});
+
+describe('schema upgrade to version 3', () => {
+  it('adds an empty price and the shopping list to a version 2 database', async () => {
+    const db = openInMemoryDatabase();
+    await db.execAsync(`${MIGRATIONS[0]} ${MIGRATIONS[1]} PRAGMA user_version = 2;`);
+    await db.runAsync(
+      `INSERT INTO pantry_items (name, quantity, expiry_date, added_at, location) VALUES ('Peas', 1, '2027-03-01', ?, 'freezer')`,
+      [today],
+    );
+    await migrate(db);
+    expect(await createPantryRepository(db).listActive()).toMatchObject([
+      { name: 'Peas', location: 'freezer', priceCents: null },
+    ]);
+    await expect(db.runAsync(`UPDATE pantry_items SET price_cents = -1`, [])).rejects.toThrow();
+    expect(await createShoppingRepository(db).list()).toEqual([]);
     db.close();
   });
 });

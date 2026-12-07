@@ -19,6 +19,8 @@ export interface PantryItem {
   expiryDate: LocalDate;
   addedAt: LocalDate;
   location: StorageLocation;
+  /** What the whole item cost, in minor units (cents). `null` when not entered. */
+  priceCents: number | null;
   state: ItemState;
   /** Day the item was marked used or wasted. `null` while active. */
   resolvedAt: LocalDate | null;
@@ -33,10 +35,15 @@ export interface NewPantryItem {
   expiryDate: LocalDate;
   /** Defaults to the fridge. */
   location?: StorageLocation;
+  /** What the whole item cost, in minor units (cents). */
+  priceCents?: number | null;
 }
 
 /** The fields a user can change on an item that is still in the pantry. */
-export type PantryItemChanges = Pick<PantryItem, 'name' | 'quantity' | 'expiryDate' | 'location'>;
+export type PantryItemChanges = Pick<
+  PantryItem,
+  'name' | 'quantity' | 'expiryDate' | 'location' | 'priceCents'
+>;
 
 export const MAX_QUANTITY = 99;
 
@@ -62,4 +69,12 @@ export function clampConsumeAmount(amount: number, available: number): number {
 
 /** Result of taking pieces out of an item, kept so the action can be undone. */
 export type ConsumeResult =
-  { kind: 'all'; id: number } | { kind: 'partial'; id: number; resolvedId: number; amount: number };
+  | { kind: 'all'; id: number }
+  | {
+      kind: 'partial';
+      id: number;
+      resolvedId: number;
+      amount: number;
+      /** The share of the price that went with the resolved part. */
+      priceCents: number | null;
+    };

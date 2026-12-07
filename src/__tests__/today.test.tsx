@@ -8,6 +8,7 @@ import { addDays, toLocalDate } from '@/domain/dates';
 import { migrate } from '@/db/migrations';
 import { createPantryRepository } from '@/db/pantryRepository';
 import { createProductCache } from '@/db/productCache';
+import { createShoppingRepository } from '@/db/shoppingRepository';
 import { openInMemoryDatabase } from '@/db/testing/nodeSqlite';
 import { usePantryFilterStore } from '@/state/pantryFilterStore';
 import { useToastStore } from '@/state/toastStore';
@@ -19,6 +20,7 @@ const mockDb = openInMemoryDatabase();
 const mockRepositories = {
   pantry: createPantryRepository(mockDb),
   productCache: createProductCache(mockDb),
+  shopping: createShoppingRepository(mockDb),
 };
 jest.mock('@/data/database', () => ({ useRepositories: () => mockRepositories }));
 jest.mock('expo-router', () => ({ router: { navigate: jest.fn(), push: jest.fn() } }));
@@ -50,7 +52,7 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
-  await mockDb.execAsync('DELETE FROM pantry_items');
+  await mockDb.execAsync('DELETE FROM pantry_items; DELETE FROM shopping_items;');
   usePantryFilterStore.setState({ filter: 'all', location: 'all' });
   useToastStore.setState({ toast: null });
   jest.clearAllMocks();
@@ -63,6 +65,8 @@ async function seed() {
   await pantry.add({ ...base, name: 'Spinach', expiryDate: addDays(today, -2) }, today);
   const used = await pantry.add({ ...base, name: 'Bread', expiryDate: today }, today);
   await pantry.resolve(used, 'used', today);
+  const wasted = await pantry.add({ ...base, name: 'Cream', expiryDate: today, priceCents: 129 }, today);
+  await pantry.resolve(wasted, 'wasted', today);
 }
 
 describe('TodayScreen', () => {
@@ -83,7 +87,9 @@ describe('TodayScreen', () => {
     ).toBeOnTheScreen();
     expect(screen.getByLabelText('Fridge: 2 items')).toBeOnTheScreen();
     expect(screen.getByLabelText('Freezer: 1 items')).toBeOnTheScreen();
-    await waitFor(() => expect(screen.getByLabelText('This month: 1 used, 0 wasted')).toBeOnTheScreen());
+    await waitFor(() =>
+      expect(screen.getByLabelText(/^This month: 1 used, 1 wasted. .*1.29 wasted$/)).toBeOnTheScreen(),
+    );
   });
 
   it('lists what to use first and marks it used from the card', async () => {
@@ -99,6 +105,17 @@ describe('TodayScreen', () => {
     });
     await waitFor(() => expect(screen.getByText('Milk marked as used')).toBeOnTheScreen());
     await waitFor(() => expect(screen.queryByLabelText('Milk, Expires tomorrow')).toBeNull());
+  });
+
+  it('shows the shopping list and opens it', async () => {
+    await mockRepositories.shopping.add({ name: 'Butter' }, today);
+    await mockRepositories.shopping.add({ name: 'Jam' }, today);
+    await render(<TodayScreen />, { wrapper });
+
+    const card = await screen.findByRole('button', { name: 'Shopping list, 2 things to buy' });
+    expect(screen.getByText('Butter, Jam')).toBeOnTheScreen();
+    await fireEvent.press(card);
+    expect(router.push).toHaveBeenCalledWith('/shopping');
   });
 
   it('opens the pantry filtered by place', async () => {
