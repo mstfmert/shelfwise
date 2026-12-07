@@ -4,8 +4,9 @@ Scan a grocery barcode, see what is in it, and keep track of when it expires.
 
 Shelfwise is a local-first React Native app (Expo, TypeScript). It looks products up in
 [Open Food Facts](https://world.openfoodfacts.org), keeps your pantry in SQLite on the device, shows
-each morning what to use first, reminds you before food goes off, and tracks how much you used versus
-threw away each month. No account and no backend: your data never leaves the phone.
+each morning what to use first, reminds you before food goes off, keeps a shopping list, and tracks how
+much you used versus threw away each month, in items and in money. No account and no backend: your data
+never leaves the phone, and a JSON backup moves it to a new one.
 
 <p>
   <img src="docs/screenshots/today.png" alt="Today screen: a ring of 3 items in the pantry, 1 expiring soon, a use-these-first card and counts per storage place" width="240">
@@ -18,16 +19,27 @@ threw away each month. No account and no backend: your data never leaves the pho
   <img src="docs/screenshots/insights.png" alt="Insights: items in the pantry, a used and wasted chart for the last six months and a 33% waste rate" width="240">
 </p>
 <p>
+  <img src="docs/screenshots/shopping.png" alt="Shopping list: three things to buy, two ticked off in the cart, and a button to put those two away in the pantry" width="240">
+  <img src="docs/screenshots/batch.png" alt="Review screen after scanning two products: each with a storage place, quick best-before choices and a quantity, and a button to add both" width="240">
+  <img src="docs/screenshots/insights-money.png" alt="Insights: used and wasted per month, and a money card with what was used and wasted this month and over six months, leaving out items without a price" width="240">
+</p>
+<p>
+  <img src="docs/screenshots/onboarding.png" alt="First page of the introduction: scan as you put things away, with a skip link and a next button" width="240">
   <img src="docs/screenshots/pantry-de.png" alt="The pantry in German" width="240">
   <img src="docs/screenshots/notification.png" alt="An Android notification from Shelfwise" width="240">
 </p>
 
 ## Features
 
+- **Introduction** on first launch: three short pages, skippable, and available again from settings.
 - **Today** screen: a summary ring of expired, expiring and fresh items, a "use these first" strip
-  with one-tap "used", counts per storage place and this month's used / wasted numbers.
+  with one-tap "used", counts per storage place, this month's used / wasted numbers (and the money
+  wasted, when items have prices) and what is left on the shopping list.
 - **Barcode scanning** with the camera (EAN-13, EAN-8, UPC-A), plus a manual entry field that
   checks the GTIN check digit before any network call.
+- **Batch scanning** after a shop: switch the scanner to "Several", scan everything (a repeat of the
+  same code within a moment is ignored), then review names, places and dates on one screen and add it
+  all at once.
 - **Product details** from Open Food Facts: Nutri-Score, NOVA group, allergens, additives and
   nutrients per 100 g or 100 ml, with low/moderate/high levels based on the UK FSA front-of-pack
   thresholds (halved for drinks).
@@ -39,9 +51,18 @@ threw away each month. No account and no backend: your data never leaves the pho
   expiring soon / fresh.
 - **Swipe** an item right when it was used, left when it was wasted, with undo. Tap it for its page:
   use part of a multipack ("2 of 6 yoghurts"), edit its details, move it to the freezer, or delete it.
-- **Expiry reminders** as local notifications at 09:00, 1 to 7 days before the date (configurable),
-  rescheduled whenever the pantry changes.
-- **Insights**: monthly used vs wasted chart for the last six months and an overall waste rate.
+- **Shopping list.** One tap puts a finished item (or a product page) on the list; adding it twice
+  raises the quantity instead of making a duplicate. Tick things off in the shop, then "put away" moves
+  the whole cart into the pantry in one transaction.
+- **Prices** (optional, per item). Using part of a multipack splits the price with it, so the money
+  statistics stay exact.
+- **Expiry reminders** as local notifications, 1 to 7 days before the date, at a time you choose
+  (09:00 by default), rescheduled whenever the pantry changes.
+- **Insights**: monthly used vs wasted chart for the last six months, an overall waste rate, and what
+  the used and wasted food was worth this month and over six months.
+- **Backup and restore** as a JSON file through the system share sheet. A restore is validated with
+  zod first, shows what the file contains, asks before replacing anything, and runs in one
+  transaction, so a broken file can never leave half the data behind.
 - **English, German and Turkish**, following the system language or chosen in settings.
 
 ## Design
@@ -70,12 +91,13 @@ Built against the requirements the European Accessibility Act points to (EN 301 
 
 ```
 src/
-  app/            Expo Router screens (tabs: scan, pantry, insights, settings; product; add-item modal)
-  domain/         Pure TypeScript: dates, expiry, stats, barcode validation, nutrient levels, reminder planning
+  app/            Expo Router screens (tabs; product, item, add-item, shopping, batch, onboarding)
+  domain/         Pure TypeScript: dates, expiry, stats, money, backup format, barcode validation,
+                  nutrient levels, reminder planning
   api/            Open Food Facts client: zod parsing, typed errors, timeout
   db/             SQLite schema migrations and repositories behind a small SqlDatabase interface
   data/           TanStack Query hooks, network-first product loader with cache fallback
-  state/          Zustand stores (settings persisted in SQLite key-value storage, filters, toasts)
+  state/          Zustand stores (settings persisted in SQLite key-value storage, batch drafts, filters, toasts)
   notifications/  Reminder scheduling with expo-notifications
   i18n/           i18next setup and typed translation files
   ui/             Theme, contrast checks, formatting and shared components
@@ -91,8 +113,13 @@ Decisions worth knowing:
 - **Repositories depend on a three-method `SqlDatabase` interface.** The app passes `expo-sqlite`;
   tests pass Node's built-in `node:sqlite`, so repository tests run real SQL, including the CHECK
   constraints, without mocking the database.
-- **Schema migrations** are versioned with `PRAGMA user_version`; version 2 added the storage place
-  and is tested by upgrading a version 1 database.
+- **Schema migrations** are versioned with `PRAGMA user_version`; version 2 added the storage place,
+  version 3 prices and the shopping list. Each is tested by upgrading a database of the version before.
+- **Money is stored in whole cents** (integers, never floats), typed as text in the user's own decimal
+  style ("2,49" or "2.49") and shown in the device's currency.
+- **Onboarding is a route guard**, not a redirect: `Stack.Protected` shows either the introduction or
+  the app, and the splash screen stays up until the persisted settings have loaded, so the first frame
+  is already the right screen.
 - **Partial use splits the row.** Taking 2 of 6 lowers the item to 4 and inserts a resolved copy of
   2 in one transaction, so monthly statistics count exactly what was used or wasted, and undo
   reverses both steps.
@@ -123,7 +150,7 @@ Some to try:
 | `3017624010701` | Nutella (allergens)                |
 | `8690000000005` | Not in the database: "add by name" |
 
-Settings has a button that sends a test reminder after five seconds.
+Settings has a button that sends a test reminder after five seconds, and the backup buttons.
 
 **Windows:** the native build of the gesture-handler and Reanimated libraries can exceed the
 260-character path limit with the CMake that ships by default. Install CMake 3.31.6 from the SDK
@@ -150,14 +177,16 @@ npm run test:coverage
 npm run e2e            # Maestro flows, against a running app on an emulator or device
 ```
 
-- **195 Jest tests in 17 suites**: domain rules (expiry, search, partial use), the Open Food Facts client against recorded API
-  responses, repositories on a real SQLite database, the product loader's cache fallback, reminder
-  scheduling, contrast ratios, shared components, and the Today, scan, pantry and item screens with React Native
-  Testing Library.
-- **Coverage**: about 82 % of statements overall; 94 % in `domain`, 94 % in `api`, 95 % in `db`.
-- **Maestro flows** in `.maestro/`: invalid barcode, product details, adding an item and
-  marking it used by swiping and from its page (with undo), using part of a multipack and moving the
-  rest to the freezer, and adding an unknown product by name. Flows tagged `network` call the live Open Food
+- **246 Jest tests in 25 suites**: domain rules (expiry, search, partial use, money, backup validation), the Open
+  Food Facts client against recorded API responses, repositories on a real SQLite database (pantry, shopping list,
+  backup and restore), the product loader's cache fallback, reminder scheduling, the batch store, contrast ratios,
+  shared components, and the Today, scan, pantry, item, shopping list, batch, onboarding and settings screens with
+  React Native Testing Library.
+- **Coverage**: about 83 % of statements overall; 96 % in `domain`, 94 % in `api`, 99 % in `db`.
+- **Maestro flows** in `.maestro/`: the introduction, invalid barcode, product details, adding an item and
+  marking it used by swiping and from its page (with undo), using part of a multipack, giving it a price and moving
+  the rest to the freezer, adding an unknown product by name, the shopping list (tick an item and put it away), and
+  scanning several products in a row. Flows tagged `network` call the live Open Food
   Facts API.
 - **CI** (GitHub Actions) runs typecheck, ESLint, Prettier and the Jest suite with coverage on every
   push and pull request.
@@ -201,7 +230,7 @@ them. The app is not medical or dietary advice.
   retries and user-facing messages for each failure.
 - Accessibility to WCAG 2.1 AA level, including automated contrast tests and screen-reader actions.
 - Internationalisation in three languages with typed keys and plural rules.
-- Testing at three levels (195 unit and component tests, screen tests, Maestro end-to-end flows)
+- Testing at three levels (246 unit and component tests, screen tests, Maestro end-to-end flows)
   and CI on GitHub Actions.
 
 ## License
