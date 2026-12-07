@@ -1,0 +1,12 @@
+appId: io.github.mstfmert.shelfwise
+name: Rejects a barcode with a wrong check digit
+tags:
+  - offline
+---
+- runFlow: subflows/launch-fresh.yaml
+- runFlow:
+    file: subflows/look-up.yaml
+    env:
+      BARCODE: '5449000000997'
+- assertVisible:
+    id: barcode-error

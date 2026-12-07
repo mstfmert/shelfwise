@@ -8,7 +8,7 @@ module.exports = defineConfig([
   expoConfig,
   eslintPluginPrettierRecommended,
   {
-    ignores: ['dist/*', '.expo/*', 'android/*', 'ios/*', 'coverage/*', 'node_modules/*'],
+    ignores: ['dist/*', '.expo/*', 'android/*', 'ios/*', 'coverage/*', 'node_modules/*', 'expo-env.d.ts'],
   },
   {
     files: ['**/*.{ts,tsx}'],

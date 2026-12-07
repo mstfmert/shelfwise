@@ -1,0 +1,36 @@
+appId: io.github.mstfmert.shelfwise
+name: Adds a scanned product, marks it used, then undoes it
+tags:
+  - network
+---
+- runFlow: subflows/launch-fresh.yaml
+- runFlow:
+    file: subflows/look-up.yaml
+    env:
+      BARCODE: '5449000000996'
+- extendedWaitUntil:
+    visible:
+      id: add-to-pantry
+    timeout: 20000
+- tapOn:
+    id: add-to-pantry
+- tapOn:
+    id: quick-days3
+- tapOn:
+    id: save-item
+- extendedWaitUntil:
+    visible:
+      id: pantry-count
+    timeout: 10000
+- assertVisible: '1 item'
+- tapOn:
+    id: 'mark-used-.*'
+- assertVisible:
+    id: snackbar
+- tapOn:
+    id: snackbar-action
+- assertVisible: '1 item'
+- tapOn:
+    id: tab-stats
+- assertVisible:
+    id: stat-active

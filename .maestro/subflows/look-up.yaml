@@ -1,0 +1,11 @@
+appId: io.github.mstfmert.shelfwise
+---
+# Looks up ${BARCODE} through the manual entry field.
+- tapOn:
+    id: tab-scan
+- tapOn:
+    id: barcode-input
+- inputText: ${BARCODE}
+- hideKeyboard
+- tapOn:
+    id: barcode-submit

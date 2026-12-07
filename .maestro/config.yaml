@@ -1,0 +1,3 @@
+# Runs every flow in this folder (subflows/ holds shared steps, not tests).
+flows:
+  - '*'

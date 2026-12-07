@@ -1,0 +1,11 @@
+appId: io.github.mstfmert.shelfwise
+---
+# Fresh install state. The camera is denied so the flows use the
+# manual barcode field, which works the same on emulators and CI devices.
+- launchApp:
+    clearState: true
+    permissions:
+      camera: deny
+      notifications: allow
+- assertVisible:
+    id: barcode-input

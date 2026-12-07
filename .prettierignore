@@ -6,3 +6,4 @@ dist
 coverage
 package-lock.json
 src/api/__fixtures__
+expo-env.d.ts

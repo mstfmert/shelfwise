@@ -1,0 +1,26 @@
+appId: io.github.mstfmert.shelfwise
+name: Adds a product that Open Food Facts does not know, by name
+tags:
+  - network
+---
+- runFlow: subflows/launch-fresh.yaml
+- runFlow:
+    file: subflows/look-up.yaml
+    env:
+      BARCODE: '8690000000009'
+- extendedWaitUntil:
+    visible:
+      id: product-not-found
+    timeout: 20000
+- tapOn:
+    id: add-manually
+- tapOn:
+    id: item-name
+- inputText: Village cheese
+- hideKeyboard
+- tapOn:
+    id: save-item
+- extendedWaitUntil:
+    visible: 'Village cheese'
+    timeout: 10000
+- assertVisible: '1 item'

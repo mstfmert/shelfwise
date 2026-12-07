@@ -1,0 +1,21 @@
+appId: io.github.mstfmert.shelfwise
+name: Shows Nutri-Score, NOVA and nutrients for a known product
+tags:
+  - network
+---
+- runFlow: subflows/launch-fresh.yaml
+- runFlow:
+    file: subflows/look-up.yaml
+    env:
+      BARCODE: '5449000000996'
+- extendedWaitUntil:
+    visible:
+      id: product-name
+    timeout: 20000
+- assertVisible:
+    id: nutriscore-badge
+- assertVisible:
+    id: nova-badge
+- scrollUntilVisible:
+    element: 'Nutrition per 100 ml'
+    direction: DOWN
