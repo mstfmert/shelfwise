@@ -23,4 +23,6 @@ tags:
 - extendedWaitUntil:
     visible: 'Village cheese'
     timeout: 10000
-- assertVisible: '1 item'
+- assertVisible:
+    id: pantry-count
+    text: (?i)1 item

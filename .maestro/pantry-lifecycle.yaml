@@ -1,35 +1,49 @@
 appId: io.github.mstfmert.shelfwise
-name: Adds a scanned product, marks it used, then undoes it
+name: Adds a product, swipes it to used and undoes it, then marks it used from its page
 tags:
   - network
 ---
 - runFlow: subflows/launch-fresh.yaml
 - runFlow:
-    file: subflows/look-up.yaml
+    file: subflows/add-cola.yaml
     env:
-      BARCODE: '5449000000996'
-- extendedWaitUntil:
-    visible:
-      id: add-to-pantry
-    timeout: 20000
-- tapOn:
-    id: add-to-pantry
-- tapOn:
-    id: quick-days3
-- tapOn:
-    id: save-item
-- extendedWaitUntil:
-    visible:
-      id: pantry-count
-    timeout: 10000
-- assertVisible: '1 item'
-- tapOn:
-    id: 'mark-used-.*'
+      INCREASES: 0
 - assertVisible:
-    id: snackbar
+    id: pantry-count
+    text: (?i)1 item
 - tapOn:
-    id: snackbar-action
-- assertVisible: '1 item'
+    id: swipe-hint-dismiss
+# Swipe right: used.
+- swipe:
+    from:
+      id: 'pantry-item-.*'
+    direction: RIGHT
+- assertVisible: '.*marked as used'
+# Undo, by position: a tap on the element waits on view-hierarchy polling that can
+# outlast the snackbar on an emulator. 88%,85% is the snackbar button on a Pixel 7.
+- tapOn:
+    point: 88%,85%
+- extendedWaitUntil:
+    visible:
+      id: 'pantry-item-.*'
+    timeout: 5000
+# With the item back, Today summarises it.
+- tapOn:
+    id: tab-today
+- assertVisible:
+    id: today-summary
+# Mark it used from its page; the pantry is empty afterwards.
+- tapOn:
+    id: tab-pantry
+- tapOn:
+    id: 'pantry-item-.*'
+- tapOn:
+    id: item-used
+- assertVisible: '.*marked as used'
+- extendedWaitUntil:
+    visible:
+      id: pantry-empty
+    timeout: 5000
 - tapOn:
     id: tab-stats
 - assertVisible:

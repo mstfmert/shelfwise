@@ -1,0 +1,26 @@
+appId: io.github.mstfmert.shelfwise
+---
+# Looks up Coca-Cola and adds 1 + ${INCREASES} of them, best before in 3 days.
+- runFlow:
+    file: look-up.yaml
+    env:
+      BARCODE: '5449000000996'
+- extendedWaitUntil:
+    visible:
+      id: add-to-pantry
+    timeout: 20000
+- tapOn:
+    id: add-to-pantry
+- repeat:
+    times: ${INCREASES}
+    commands:
+      - tapOn:
+          id: quantity-increase
+- tapOn:
+    id: quick-days3
+- tapOn:
+    id: save-item
+- extendedWaitUntil:
+    visible:
+      id: pantry-count
+    timeout: 10000

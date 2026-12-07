@@ -1,0 +1,43 @@
+appId: io.github.mstfmert.shelfwise
+name: Uses part of a multipack, then moves the rest to the freezer
+tags:
+  - network
+---
+- runFlow: subflows/launch-fresh.yaml
+- runFlow:
+    file: subflows/add-cola.yaml
+    env:
+      INCREASES: 2
+- tapOn:
+    id: 'pantry-item-.*'
+- assertVisible:
+    id: amount-value
+    text: '3'
+- tapOn:
+    id: amount-decrease
+- tapOn:
+    id: amount-decrease
+- tapOn:
+    id: item-used
+- assertVisible: '1 × .* marked as used'
+- tapOn:
+    id: 'pantry-item-.*'
+- assertVisible:
+    id: item-quantity
+    text: '× 2'
+- tapOn:
+    id: item-edit
+- tapOn:
+    id: item-location-freezer
+- assertVisible:
+    id: freezer-hint
+- tapOn:
+    id: save-item
+# Saving returns to the item page, which shows the new place.
+- assertVisible: 'Freezer'
+- back
+- tapOn:
+    id: tab-pantry
+- tapOn:
+    id: location-freezer
+- assertVisible: 'Freezer.*'

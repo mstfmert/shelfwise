@@ -10,5 +10,5 @@ appId: io.github.mstfmert.shelfwise
 # A debug build fetches its JavaScript from Metro on first launch.
 - extendedWaitUntil:
     visible:
-      id: barcode-input
-    timeout: 30000
+      id: today-empty
+    timeout: 60000
