@@ -104,6 +104,8 @@ const de: Translations = {
     nameRequired: 'Gib einen Namen ein',
     quantity: 'Menge',
     quantityValue: '{{count}} Stück',
+    quantityValue_one: '{{count}} Stück',
+    quantityValue_other: '{{count}} Stück',
     increase: 'Menge erhöhen',
     decrease: 'Menge verringern',
     expiry: 'Mindestens haltbar bis',

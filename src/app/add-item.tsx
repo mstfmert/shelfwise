@@ -138,6 +138,7 @@ export default function AddItemScreen() {
             <Button
               label={t('addItem.decrease')}
               icon="minus"
+              iconOnly
               variant="secondary"
               compact
               disabled={quantity <= 1}
@@ -150,6 +151,7 @@ export default function AddItemScreen() {
             <Button
               label={t('addItem.increase')}
               icon="plus"
+              iconOnly
               variant="secondary"
               compact
               disabled={quantity >= MAX_QUANTITY}

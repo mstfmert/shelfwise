@@ -101,6 +101,8 @@ const en = {
     nameRequired: 'Enter a name',
     quantity: 'Quantity',
     quantityValue: '{{count}} pieces',
+    quantityValue_one: '{{count}} piece',
+    quantityValue_other: '{{count}} pieces',
     increase: 'Increase quantity',
     decrease: 'Decrease quantity',
     expiry: 'Best before',

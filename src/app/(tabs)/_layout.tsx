@@ -36,6 +36,7 @@ export default function TabsLayout() {
         options={{
           title: t('scan.title'),
           tabBarLabel: t('tabs.scan'),
+          tabBarAccessibilityLabel: t('tabs.scan'),
           tabBarIcon: tabIcon('barcode-scan'),
           tabBarButtonTestID: 'tab-scan',
         }}
@@ -45,6 +46,7 @@ export default function TabsLayout() {
         options={{
           title: t('pantry.title'),
           tabBarLabel: t('tabs.pantry'),
+          tabBarAccessibilityLabel: t('tabs.pantry'),
           tabBarIcon: tabIcon('fridge-outline'),
           tabBarButtonTestID: 'tab-pantry',
         }}
@@ -54,6 +56,7 @@ export default function TabsLayout() {
         options={{
           title: t('stats.title'),
           tabBarLabel: t('tabs.stats'),
+          tabBarAccessibilityLabel: t('tabs.stats'),
           tabBarIcon: tabIcon('chart-bar'),
           tabBarButtonTestID: 'tab-stats',
         }}
@@ -63,6 +66,7 @@ export default function TabsLayout() {
         options={{
           title: t('settings.title'),
           tabBarLabel: t('tabs.settings'),
+          tabBarAccessibilityLabel: t('tabs.settings'),
           tabBarIcon: tabIcon('cog-outline'),
           tabBarButtonTestID: 'tab-settings',
         }}

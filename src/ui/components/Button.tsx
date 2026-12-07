@@ -14,6 +14,8 @@ interface ButtonProps extends Omit<PressableProps, 'children'> {
   variant?: Variant;
   loading?: boolean;
   compact?: boolean;
+  /** Shows only the icon; the label is still announced by screen readers. */
+  iconOnly?: boolean;
 }
 
 export function Button({
@@ -22,6 +24,7 @@ export function Button({
   variant = 'primary',
   loading = false,
   compact = false,
+  iconOnly = false,
   disabled,
   style,
   ...rest
@@ -57,9 +60,11 @@ export function Button({
         ) : icon ? (
           <MaterialCommunityIcons name={icon} size={20} color={colors.text} importantForAccessibility="no" />
         ) : null}
-        <AppText variant="label" color={colors.text} style={styles.label}>
-          {label}
-        </AppText>
+        {iconOnly && icon ? null : (
+          <AppText variant="label" color={colors.text} style={styles.label}>
+            {label}
+          </AppText>
+        )}
       </View>
     </Pressable>
   );

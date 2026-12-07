@@ -109,6 +109,7 @@ export default function ScanScreen() {
       return;
     }
     setError(null);
+    setCode('');
     openProduct(normalized);
   };
 

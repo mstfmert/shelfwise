@@ -21,9 +21,9 @@ interface PantryItemRowProps {
 }
 
 /**
- * One pantry item. Screen readers hear a single summary and get "used",
- * "wasted" and "delete" as actions on the row, so they do not have to swipe
- * through every button of every item.
+ * One pantry item. Screen readers hear a single summary and also get "used",
+ * "wasted" and "delete" as actions on the row, so they can act on an item
+ * without swiping through all of its buttons. The buttons stay reachable too.
  */
 export const PantryItemRow = memo(function PantryItemRow({
   item,
@@ -82,7 +82,7 @@ export const PantryItemRow = memo(function PantryItemRow({
           </AppText>
         </View>
       </View>
-      <View style={styles.actions} importantForAccessibility="no-hide-descendants">
+      <View style={styles.actions}>
         <Button
           label={t('pantry.markUsed')}
           icon="check"

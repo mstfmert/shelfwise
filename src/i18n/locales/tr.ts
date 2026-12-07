@@ -103,6 +103,8 @@ const tr: Translations = {
     nameRequired: 'Bir ad girin',
     quantity: 'Adet',
     quantityValue: '{{count}} adet',
+    quantityValue_one: '{{count}} adet',
+    quantityValue_other: '{{count}} adet',
     increase: 'Adedi artır',
     decrease: 'Adedi azalt',
     expiry: 'Son tüketim tarihi',
