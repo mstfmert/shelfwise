@@ -3,23 +3,29 @@
 Scan a grocery barcode, see what is in it, and keep track of when it expires.
 
 Shelfwise is a local-first React Native app (Expo, TypeScript). It looks products up in
-[Open Food Facts](https://world.openfoodfacts.org), keeps your pantry in SQLite on the device, reminds
-you before food goes off, and shows how much you used versus threw away each month. No account and
-no backend: your data never leaves the phone.
+[Open Food Facts](https://world.openfoodfacts.org), keeps your pantry in SQLite on the device, shows
+each morning what to use first, reminds you before food goes off, and tracks how much you used versus
+threw away each month. No account and no backend: your data never leaves the phone.
 
 <p>
-  <img src="docs/screenshots/product.png" alt="Product details for Coca-Cola Original: Nutri-Score E, NOVA group 4, additive E150d and nutrients per 100 ml" width="240">
-  <img src="docs/screenshots/pantry.png" alt="Pantry list with expiry filters, an item that expires in 3 days and an undo snackbar" width="240">
-  <img src="docs/screenshots/insights.png" alt="Insights: items in the pantry, a used and wasted chart for the last six months and a 50% waste rate" width="240">
+  <img src="docs/screenshots/today.png" alt="Today screen: a ring of 3 items in the pantry, 1 expiring soon, a use-these-first card and counts per storage place" width="240">
+  <img src="docs/screenshots/pantry.png" alt="Pantry with search, a fridge / freezer / cupboard switch, expiry filters and items with a days-left ring" width="240">
+  <img src="docs/screenshots/item.png" alt="Item page for a six-pack of Coca-Cola: 3 days left, stored in the fridge, and a stepper to mark 2 of 6 as used or wasted" width="240">
 </p>
 <p>
-  <img src="docs/screenshots/add-item.png" alt="Add to pantry form with name, quantity stepper, quick best-before choices and a date picker" width="240">
+  <img src="docs/screenshots/product.png" alt="Product details for Coca-Cola Original: Nutri-Score E, NOVA group 4, additive E150d and nutrients per 100 ml" width="240">
+  <img src="docs/screenshots/edit-item.png" alt="Edit form with name, storage place, quantity stepper, quick best-before choices and a date picker" width="240">
+  <img src="docs/screenshots/insights.png" alt="Insights: items in the pantry, a used and wasted chart for the last six months and a 33% waste rate" width="240">
+</p>
+<p>
   <img src="docs/screenshots/pantry-de.png" alt="The pantry in German" width="240">
   <img src="docs/screenshots/notification.png" alt="An Android notification from Shelfwise" width="240">
 </p>
 
 ## Features
 
+- **Today** screen: a summary ring of expired, expiring and fresh items, a "use these first" strip
+  with one-tap "used", counts per storage place and this month's used / wasted numbers.
 - **Barcode scanning** with the camera (EAN-13, EAN-8, UPC-A), plus a manual entry field that
   checks the GTIN check digit before any network call.
 - **Product details** from Open Food Facts: Nutri-Score, NOVA group, allergens, additives and
@@ -28,21 +34,32 @@ no backend: your data never leaves the phone.
 - **Graceful failure.** Unknown barcodes lead to "add by name". Offline, timeout, rate-limit and
   server errors each get their own message and a retry; previously seen products open from a local
   cache when the network is down.
-- **Pantry** with quantity and best-before date, sorted by expiry and filtered by expired /
-  expiring soon / fresh. Items are resolved as _used_ or _wasted_, with undo.
+- **Pantry** with quantity, best-before date and storage place (fridge, freezer, cupboard), sorted by
+  expiry. Search ignores case and accents ("sut" finds "Süt"); filters by place and by expired /
+  expiring soon / fresh.
+- **Swipe** an item right when it was used, left when it was wasted, with undo. Tap it for its page:
+  use part of a multipack ("2 of 6 yoghurts"), edit its details, move it to the freezer, or delete it.
 - **Expiry reminders** as local notifications at 09:00, 1 to 7 days before the date (configurable),
   rescheduled whenever the pantry changes.
 - **Insights**: monthly used vs wasted chart for the last six months and an overall waste rate.
 - **English, German and Turkish**, following the system language or chosen in settings.
+
+## Design
+
+A small design system in `src/ui`: Inter at five weights, a warm neutral palette with one green
+accent, tonal surfaces instead of borders, soft shadows in the light theme, and a hand-drawn vector
+icon (a leaf whose veins are barcode bars, sources in `assets/source`). Screens use layout animations,
+skeleton placeholders while loading, and haptic feedback for swipes, steppers and tab changes.
 
 ## Accessibility
 
 Built against the requirements the European Accessibility Act points to (EN 301 549 / WCAG 2.1 AA):
 
 - Every control has a role and a label; icon-only buttons still announce their text.
-- Pantry rows read as one summary and expose _used_, _wasted_ and _delete_ as accessibility
-  actions, so screen-reader users do not have to swipe through every button.
-- The quantity stepper is an adjustable control. Errors, scan results and toasts are announced.
+- Pantry rows read as one summary (name, quantity, place, expiry) and expose _used_, _wasted_,
+  _edit_ and _delete_ as accessibility actions, so nothing depends on the swipe gesture.
+- Expiry status is shown by an icon as well as a colour, and selected chips get a check mark.
+- Quantity steppers are adjustable controls. Errors, scan results and toasts are announced.
 - Text scales with the system font size; layouts wrap instead of truncating.
 - All text and badge colour pairs in both light and dark themes are checked by a unit test against
   the WCAG 4.5:1 (text) and 3:1 (borders, chart bars) contrast ratios.
@@ -74,7 +91,11 @@ Decisions worth knowing:
 - **Repositories depend on a three-method `SqlDatabase` interface.** The app passes `expo-sqlite`;
   tests pass Node's built-in `node:sqlite`, so repository tests run real SQL, including the CHECK
   constraints, without mocking the database.
-- **Schema migrations** are versioned with `PRAGMA user_version`.
+- **Schema migrations** are versioned with `PRAGMA user_version`; version 2 added the storage place
+  and is tested by upgrading a version 1 database.
+- **Partial use splits the row.** Taking 2 of 6 lowers the item to 4 and inserts a resolved copy of
+  2 in one transaction, so monthly statistics count exactly what was used or wasted, and undo
+  reverses both steps.
 - **Product lookups are network-first** and fall back to the SQLite cache only for transient errors
   (offline, timeout, 5xx, rate limit). A "not found" answer is never masked by an old cache entry.
 - **Server state lives in TanStack Query, UI state in Zustand.** Query retries skip errors that
@@ -129,13 +150,14 @@ npm run test:coverage
 npm run e2e            # Maestro flows, against a running app on an emulator or device
 ```
 
-- **142 Jest tests in 14 suites**: domain rules, the Open Food Facts client against recorded API
+- **195 Jest tests in 17 suites**: domain rules (expiry, search, partial use), the Open Food Facts client against recorded API
   responses, repositories on a real SQLite database, the product loader's cache fallback, reminder
-  scheduling, contrast ratios, shared components, and the scan and pantry screens with React Native
+  scheduling, contrast ratios, shared components, and the Today, scan, pantry and item screens with React Native
   Testing Library.
-- **Coverage**: about 81 % of statements overall; 93 % in `domain`, 94 % in `api`, 97 % in `db`.
-- **Maestro flows** in `.maestro/`: invalid barcode, product details, the add / used / undo
-  lifecycle, and adding an unknown product by name. Flows tagged `network` call the live Open Food
+- **Coverage**: about 82 % of statements overall; 94 % in `domain`, 94 % in `api`, 95 % in `db`.
+- **Maestro flows** in `.maestro/`: invalid barcode, product details, adding an item and
+  marking it used by swiping and from its page (with undo), using part of a multipack and moving the
+  rest to the freezer, and adding an unknown product by name. Flows tagged `network` call the live Open Food
   Facts API.
 - **CI** (GitHub Actions) runs typecheck, ESLint, Prettier and the Jest suite with coverage on every
   push and pull request.
@@ -179,7 +201,7 @@ them. The app is not medical or dietary advice.
   retries and user-facing messages for each failure.
 - Accessibility to WCAG 2.1 AA level, including automated contrast tests and screen-reader actions.
 - Internationalisation in three languages with typed keys and plural rules.
-- Testing at three levels (142 unit and component tests, screen tests, Maestro end-to-end flows)
+- Testing at three levels (195 unit and component tests, screen tests, Maestro end-to-end flows)
   and CI on GitHub Actions.
 
 ## License
