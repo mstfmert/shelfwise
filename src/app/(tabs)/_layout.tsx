@@ -8,8 +8,14 @@ import { usePalette } from '@/ui/theme';
 
 function tabIcon(name: IconName) {
   function TabIcon({ color, size }: { color: ColorValue; size: number }) {
+    // The icon is drawn with a font glyph; keep it out of what screen readers hear.
     return (
-      <MaterialCommunityIcons name={name} color={typeof color === 'string' ? color : undefined} size={size} />
+      <MaterialCommunityIcons
+        name={name}
+        color={typeof color === 'string' ? color : undefined}
+        size={size}
+        importantForAccessibility="no"
+      />
     );
   }
   return TabIcon;
