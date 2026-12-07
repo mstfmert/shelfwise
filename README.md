@@ -10,6 +10,11 @@ no backend: your data never leaves the phone.
 <p>
   <img src="docs/screenshots/product.png" alt="Product details for Coca-Cola Original: Nutri-Score E, NOVA group 4, additive E150d and nutrients per 100 ml" width="240">
   <img src="docs/screenshots/pantry.png" alt="Pantry list with expiry filters, an item that expires in 3 days and an undo snackbar" width="240">
+  <img src="docs/screenshots/insights.png" alt="Insights: items in the pantry, a used and wasted chart for the last six months and a 50% waste rate" width="240">
+</p>
+<p>
+  <img src="docs/screenshots/add-item.png" alt="Add to pantry form with name, quantity stepper, quick best-before choices and a date picker" width="240">
+  <img src="docs/screenshots/pantry-de.png" alt="The pantry in German" width="240">
   <img src="docs/screenshots/notification.png" alt="An Android notification from Shelfwise" width="240">
 </p>
 
@@ -95,7 +100,7 @@ Some to try:
 | --------------- | ---------------------------------- |
 | `5449000000996` | Coca-Cola Original (drink, NOVA 4) |
 | `3017624010701` | Nutella (allergens)                |
-| `8690000000009` | Not in the database: "add by name" |
+| `8690000000005` | Not in the database: "add by name" |
 
 Settings has a button that sends a test reminder after five seconds.
 

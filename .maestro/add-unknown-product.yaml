@@ -7,7 +7,7 @@ tags:
 - runFlow:
     file: subflows/look-up.yaml
     env:
-      BARCODE: '8690000000009'
+      BARCODE: '8690000000005'
 - extendedWaitUntil:
     visible:
       id: product-not-found
@@ -17,7 +17,7 @@ tags:
 - tapOn:
     id: item-name
 - inputText: Village cheese
-- hideKeyboard
+- pressKey: Enter
 - tapOn:
     id: save-item
 - extendedWaitUntil:
