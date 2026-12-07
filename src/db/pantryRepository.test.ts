@@ -2,12 +2,17 @@ import type { Product } from '@/api/product';
 import type { LocalDate } from '@/domain/dates';
 import type { NewPantryItem } from '@/domain/pantry';
 
-import { LATEST_SCHEMA_VERSION, migrate } from './migrations';
+import { LATEST_SCHEMA_VERSION, MIGRATIONS, migrate } from './migrations';
 import { createPantryRepository } from './pantryRepository';
 import { createProductCache } from './productCache';
 import { openInMemoryDatabase } from './testing/nodeSqlite';
 
 const d = (value: string) => value as LocalDate;
+
+function defined<T>(value: T | null): T {
+  if (value === null) throw new Error('Expected a value');
+  return value;
+}
 const today = d('2026-12-07');
 
 function newItem(overrides: Partial<NewPantryItem> = {}): NewPantryItem {
@@ -89,6 +94,87 @@ describe('pantry repository', () => {
 
     await expect(pantry.remove(id)).resolves.toBe(true);
     expect(await pantry.getById(id)).toBeNull();
+    db.close();
+  });
+
+  it('keeps the storage location, defaulting to the fridge', async () => {
+    const { db, pantry } = await setup();
+    const fridgeId = await pantry.add(newItem(), today);
+    const freezerId = await pantry.add(newItem({ location: 'freezer' }), today);
+    expect(await pantry.getById(fridgeId)).toMatchObject({ location: 'fridge' });
+    expect(await pantry.getById(freezerId)).toMatchObject({ location: 'freezer' });
+    await expect(
+      db.runAsync(`UPDATE pantry_items SET location = 'garage' WHERE id = ?`, [fridgeId]),
+    ).rejects.toThrow();
+    db.close();
+  });
+
+  it('updates active items only', async () => {
+    const { db, pantry } = await setup();
+    const id = await pantry.add(newItem(), today);
+    const changes = {
+      name: ' Cola Zero ',
+      quantity: 4,
+      expiryDate: d('2027-01-05'),
+      location: 'pantry' as const,
+    };
+
+    await expect(pantry.update(id, changes)).resolves.toBe(true);
+    expect(await pantry.getById(id)).toMatchObject({ ...changes, name: 'Cola Zero' });
+
+    await pantry.resolve(id, 'used', today);
+    await expect(pantry.update(id, { ...changes, quantity: 1 })).resolves.toBe(false);
+    db.close();
+  });
+
+  it('splits off the used part of an item and undoes it', async () => {
+    const { db, pantry } = await setup();
+    const id = await pantry.add(newItem({ quantity: 6, location: 'fridge' }), today);
+
+    const result = await pantry.consume(id, 2, 'used', today);
+    expect(result).toMatchObject({ kind: 'partial', id, amount: 2 });
+    expect(await pantry.getById(id)).toMatchObject({ quantity: 4, state: 'active' });
+    expect(await pantry.listResolvedSince(today)).toMatchObject([
+      { name: 'Cola', quantity: 2, state: 'used', location: 'fridge', resolvedAt: today },
+    ]);
+
+    await expect(pantry.undoConsume(defined(result))).resolves.toBe(true);
+    expect(await pantry.getById(id)).toMatchObject({ quantity: 6, state: 'active' });
+    expect(await pantry.listResolvedSince(today)).toEqual([]);
+    // A second undo finds nothing to revert.
+    await expect(pantry.undoConsume(defined(result))).resolves.toBe(false);
+    expect(await pantry.getById(id)).toMatchObject({ quantity: 6 });
+    db.close();
+  });
+
+  it('resolves the whole item when everything is taken', async () => {
+    const { db, pantry } = await setup();
+    const id = await pantry.add(newItem({ quantity: 2 }), today);
+
+    const result = await pantry.consume(id, 5, 'wasted', today);
+    expect(result).toEqual({ kind: 'all', id });
+    expect(await pantry.getById(id)).toMatchObject({ quantity: 2, state: 'wasted' });
+    await expect(pantry.consume(id, 1, 'used', today)).resolves.toBeNull();
+
+    await expect(pantry.undoConsume(defined(result))).resolves.toBe(true);
+    expect(await pantry.getById(id)).toMatchObject({ state: 'active' });
+    db.close();
+  });
+});
+
+describe('schema upgrade', () => {
+  it('moves items from version 1 into the fridge', async () => {
+    const db = openInMemoryDatabase();
+    await db.execAsync(`${MIGRATIONS[0]} PRAGMA user_version = 1;`);
+    await db.runAsync(
+      `INSERT INTO pantry_items (name, quantity, expiry_date, added_at) VALUES ('Milk', 1, '2026-12-09', ?)`,
+      [today],
+    );
+
+    await expect(migrate(db)).resolves.toBe(LATEST_SCHEMA_VERSION);
+    expect(await createPantryRepository(db).listActive()).toMatchObject([
+      { name: 'Milk', location: 'fridge' },
+    ]);
     db.close();
   });
 });

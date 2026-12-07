@@ -7,7 +7,7 @@ import { useToastStore } from '@/state/toastStore';
 import { MIN_TOUCH_TARGET, radius, spacing, usePalette } from '../theme';
 import { AppText } from './AppText';
 
-const VISIBLE_MS = 5000;
+const VISIBLE_MS = 8000;
 /** Leave screen-reader users more time to reach the undo button. */
 const VISIBLE_MS_SCREEN_READER = 10000;
 

@@ -1,6 +1,6 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Image, ScrollView, StyleSheet, View } from 'react-native';
+import { Image, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { OffError, type OffErrorKind } from '@/api/openFoodFacts';
@@ -10,10 +10,12 @@ import { nutrientLevel, type LevelledNutrient } from '@/domain/nutrition';
 import { AppText } from '@/ui/components/AppText';
 import { Button } from '@/ui/components/Button';
 import { Card } from '@/ui/components/Card';
+import { IconTitle } from '@/ui/components/IconTitle';
+import { Skeleton } from '@/ui/components/Skeleton';
 import { NovaBadge, NutriScoreBadge } from '@/ui/components/ScoreBadges';
 import { StateView } from '@/ui/components/StateView';
 import { formatAmount, formatDate } from '@/ui/format';
-import { radius, spacing, usePalette } from '@/ui/theme';
+import { elevation, radius, spacing, usePalette } from '@/ui/theme';
 import { toLocalDate } from '@/domain/dates';
 
 const NUTRIENT_ORDER: (keyof Nutrients)[] = [
@@ -80,7 +82,7 @@ function NutrientTable({ product }: { product: Product }) {
             accessibilityLabel={[t(`product.nutrient.${key}`), amount, levelText].filter(Boolean).join(', ')}
             style={[
               styles.nutrientRow,
-              index > 0 && { borderTopColor: palette.surfaceMuted, borderTopWidth: 1 },
+              index > 0 && { borderTopColor: palette.hairline, borderTopWidth: StyleSheet.hairlineWidth },
             ]}
           >
             <AppText style={styles.flex}>{t(`product.nutrient.${key}`)}</AppText>
@@ -146,9 +148,24 @@ export default function ProductScreen() {
 
   if (query.isPending) {
     return (
-      <View style={styles.center} accessible accessibilityLabel={t('common.loading')}>
-        <ActivityIndicator size="large" color={palette.primary} />
-        <AppText muted>{t('common.loading')}</AppText>
+      <View
+        style={styles.content}
+        accessible
+        accessibilityLabel={t('common.loading')}
+        accessibilityState={{ busy: true }}
+        testID="product-loading"
+      >
+        <View style={styles.header}>
+          <Skeleton width={104} height={104} radius={radius.lg} />
+          <View style={[styles.flex, styles.skeletonLines]}>
+            <Skeleton height={28} width="85%" />
+            <Skeleton height={18} width="55%" />
+            <Skeleton height={18} width="35%" />
+          </View>
+        </View>
+        <Skeleton height={190} radius={radius.lg} />
+        <Skeleton height={96} radius={radius.lg} />
+        <Skeleton height={96} radius={radius.lg} />
       </View>
     );
   }
@@ -183,12 +200,14 @@ export default function ProductScreen() {
 
         <View style={styles.header}>
           {product.imageUrl ? (
-            <Image
-              source={{ uri: product.imageUrl }}
-              style={styles.image}
-              resizeMode="contain"
-              accessibilityIgnoresInvertColors
-            />
+            <View style={[styles.imageFrame, elevation(palette)]}>
+              <Image
+                source={{ uri: product.imageUrl }}
+                style={styles.image}
+                resizeMode="contain"
+                accessibilityIgnoresInvertColors
+              />
+            </View>
           ) : null}
           <View style={styles.flex}>
             <AppText variant="title" testID="product-name">
@@ -208,19 +227,20 @@ export default function ProductScreen() {
         </Card>
 
         <Card>
-          <AppText variant="heading">{t('product.allergens')}</AppText>
+          <IconTitle icon="alert-octagon-outline" title={t('product.allergens')} />
           <TagList tags={product.allergens} empty={t('product.noAllergens')} />
         </Card>
 
         <Card>
-          <AppText variant="heading">{t('product.additives')}</AppText>
+          <IconTitle icon="flask-outline" title={t('product.additives')} />
           <TagList tags={product.additives} empty={t('product.noAdditives')} />
         </Card>
 
         <Card>
-          <AppText variant="heading">
-            {product.isBeverage ? t('product.nutrientsDrink') : t('product.nutrients')}
-          </AppText>
+          <IconTitle
+            icon="nutrition"
+            title={product.isBeverage ? t('product.nutrientsDrink') : t('product.nutrients')}
+          />
           <NutrientTable product={product} />
         </Card>
 
@@ -234,7 +254,7 @@ export default function ProductScreen() {
           styles.footer,
           {
             backgroundColor: palette.surface,
-            borderTopColor: palette.surfaceMuted,
+            borderTopColor: palette.hairline,
             paddingBottom: insets.bottom + spacing.md,
           },
         ]}
@@ -272,7 +292,15 @@ const styles = StyleSheet.create({
   content: { padding: spacing.lg, gap: spacing.lg },
   notice: { borderRadius: radius.md, padding: spacing.md },
   header: { flexDirection: 'row', gap: spacing.lg, alignItems: 'flex-start' },
-  image: { width: 96, height: 96, borderRadius: radius.md, backgroundColor: '#FFFFFF' },
+  imageFrame: {
+    width: 104,
+    height: 104,
+    borderRadius: radius.lg,
+    backgroundColor: '#FFFFFF',
+    padding: spacing.sm,
+  },
+  image: { width: '100%', height: '100%' },
+  skeletonLines: { gap: spacing.sm, paddingTop: spacing.xs },
   scores: { gap: spacing.lg },
   tags: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   tag: { borderRadius: radius.pill, paddingHorizontal: spacing.md, paddingVertical: spacing.xs },

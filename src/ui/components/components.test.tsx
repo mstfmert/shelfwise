@@ -21,6 +21,7 @@ function item(overrides: Partial<PantryItem> = {}): PantryItem {
     quantity: 2,
     expiryDate: '2026-12-08' as LocalDate,
     addedAt: '2026-12-01' as LocalDate,
+    location: 'fridge',
     state: 'active',
     resolvedAt: null,
     ...overrides,
@@ -45,36 +46,34 @@ describe('NutriScoreBadge / NovaBadge', () => {
 });
 
 describe('PantryItemRow', () => {
-  it('shows how long the item keeps and offers the actions as buttons', async () => {
-    const onResolve = jest.fn();
-    const onDelete = jest.fn();
-    await render(<PantryItemRow item={item()} today={today} onResolve={onResolve} onDelete={onDelete} />);
+  const handlers = () => ({ onResolve: jest.fn(), onOpen: jest.fn(), onDelete: jest.fn() });
+
+  it('shows how long the item keeps, where it is, and opens on tap', async () => {
+    const h = handlers();
+    await render(<PantryItemRow item={item({ location: 'freezer' })} today={today} {...h} />);
 
     expect(screen.getByText('Expires tomorrow')).toBeOnTheScreen();
-    await fireEvent.press(screen.getByTestId('mark-used-7'));
-    expect(onResolve).toHaveBeenCalledWith(expect.objectContaining({ id: 7 }), 'used');
-    await fireEvent.press(screen.getByTestId('delete-7'));
-    expect(onDelete).toHaveBeenCalled();
+    expect(screen.getByText('Freezer · Dairy Co')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId('pantry-item-7'));
+    expect(h.onOpen).toHaveBeenCalledWith(expect.objectContaining({ id: 7 }));
   });
 
-  it('gives screen readers one summary with custom actions', async () => {
-    const onResolve = jest.fn();
+  it('gives screen readers one summary with custom actions instead of the swipe', async () => {
+    const h = handlers();
     await render(
-      <PantryItemRow
-        item={item({ expiryDate: '2026-12-04' as LocalDate })}
-        today={today}
-        onResolve={onResolve}
-        onDelete={jest.fn()}
-      />,
+      <PantryItemRow item={item({ expiryDate: '2026-12-04' as LocalDate })} today={today} {...h} />,
     );
-    const row = screen.getByLabelText(/^Greek yoghurt, quantity 2, Expired 3 days ago/);
+    const row = screen.getByLabelText(/^Greek yoghurt, quantity 2, Fridge, Expired 3 days ago/);
     expect(row.props.accessibilityActions.map((a: { name: string }) => a.name)).toEqual([
       'markUsed',
       'markWasted',
+      'edit',
       'delete',
     ]);
     await fireEvent(row, 'accessibilityAction', { nativeEvent: { actionName: 'markWasted' } });
-    expect(onResolve).toHaveBeenCalledWith(expect.objectContaining({ id: 7 }), 'wasted');
+    expect(h.onResolve).toHaveBeenCalledWith(expect.objectContaining({ id: 7 }), 'wasted');
+    await fireEvent(row, 'accessibilityAction', { nativeEvent: { actionName: 'delete' } });
+    expect(h.onDelete).toHaveBeenCalled();
   });
 });
 

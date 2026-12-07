@@ -10,9 +10,10 @@ import { monthlyOutcomes, wasteRate } from '@/domain/stats';
 import { usePantryFilterStore } from '@/state/pantryFilterStore';
 import { AppText } from '@/ui/components/AppText';
 import { Card } from '@/ui/components/Card';
+import { IconTitle } from '@/ui/components/IconTitle';
 import { MonthlyChart } from '@/ui/components/MonthlyChart';
 import { formatPercent } from '@/ui/format';
-import { MIN_TOUCH_TARGET, radius, spacing, usePalette } from '@/ui/theme';
+import { elevation, MIN_TOUCH_TARGET, radius, spacing, usePalette } from '@/ui/theme';
 
 function StatTile({
   label,
@@ -29,24 +30,25 @@ function StatTile({
 }) {
   const { t } = useTranslation();
   const palette = usePalette();
-  const setFilter = usePantryFilterStore((s) => s.setFilter);
+  const show = usePantryFilterStore((s) => s.show);
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`${label}: ${value}`}
       accessibilityHint={t('stats.showItems')}
       onPress={() => {
-        setFilter(filter);
+        show({ filter });
         router.navigate('/pantry');
       }}
       style={({ pressed }) => [
         styles.tile,
-        { backgroundColor: palette.surface, borderColor: palette.surfaceMuted },
+        { backgroundColor: palette.surface, borderColor: palette.hairline },
+        elevation(palette),
         pressed && styles.pressed,
       ]}
       testID={testID}
     >
-      <AppText variant="title" color={color}>
+      <AppText variant="display" color={color}>
         {value}
       </AppText>
       <AppText variant="caption" muted>
@@ -95,7 +97,7 @@ export default function StatsScreen() {
       </View>
 
       <Card>
-        <AppText variant="heading">{t('stats.monthly')}</AppText>
+        <IconTitle icon="chart-bar" title={t('stats.monthly')} />
         <AppText variant="caption" muted>
           {t('stats.monthlyHint')}
         </AppText>
@@ -103,12 +105,12 @@ export default function StatsScreen() {
       </Card>
 
       <Card testID="waste-rate">
-        <AppText variant="heading">{t('stats.wasteRate')}</AppText>
+        <IconTitle icon="recycle-variant" title={t('stats.wasteRate')} />
         {rate === null ? (
           <AppText muted>{t('stats.wasteRateEmpty')}</AppText>
         ) : (
           <>
-            <AppText variant="title" color={rate > 0.25 ? palette.danger : palette.success}>
+            <AppText variant="display" color={rate > 0.25 ? palette.danger : palette.success}>
               {formatPercent(rate, i18n.language)}
             </AppText>
             <AppText muted>
@@ -129,8 +131,8 @@ const styles = StyleSheet.create({
     flexBasis: 96,
     minHeight: MIN_TOUCH_TARGET,
     borderRadius: radius.lg,
-    borderWidth: 1,
-    padding: spacing.md,
+    borderWidth: StyleSheet.hairlineWidth,
+    padding: spacing.lg,
   },
   pressed: { opacity: 0.75 },
 });

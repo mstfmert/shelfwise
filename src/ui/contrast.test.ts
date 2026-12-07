@@ -25,6 +25,13 @@ describe.each(Object.entries(palettes))('%s palette', (_, p) => {
     ['warning text on surface', p.warning, p.surface],
     ['snackbar text', p.background, p.text],
     ['snackbar action', p.inversePrimary, p.text],
+    ['text on primary container', p.onPrimaryContainer, p.primaryContainer],
+    ['hero text on gradient start', p.hero.text, p.hero.from],
+    ['hero text on gradient end', p.hero.text, p.hero.to],
+    ['hero muted text on gradient start', p.hero.textMuted, p.hero.from],
+    ['hero muted text on gradient end', p.hero.textMuted, p.hero.to],
+    ['swipe label on used', p.swipe.text, p.swipe.used],
+    ['swipe label on wasted', p.swipe.text, p.swipe.wasted],
     ...Object.entries(p.status).map(
       ([status, c]) => [`${status} pill`, c.text, c.background] as [string, string, string],
     ),
@@ -38,6 +45,15 @@ describe.each(Object.entries(palettes))('%s palette', (_, p) => {
     ['border on surface', p.border, p.surface],
     ['used bar on surface', p.used, p.surface],
     ['wasted bar on surface', p.wasted, p.surface],
+    ['primary on primary container (selected icon)', p.primary, p.primaryContainer],
+    ['hero ring on gradient end', p.hero.text, p.hero.track],
+    ...Object.entries(p.hero.segments).flatMap(([status, color]) => [
+      [`${status} hero arc on gradient start`, color, p.hero.from] as [string, string, string],
+      [`${status} hero arc on gradient end`, color, p.hero.to] as [string, string, string],
+    ]),
+    ...Object.entries(p.statusStrong).map(
+      ([status, color]) => [`${status} ring on surface`, color, p.surface] as [string, string, string],
+    ),
   ])('%s meets 3:1 for UI components', (_, fg, bg) => {
     expect(contrastRatio(fg, bg)).toBeGreaterThanOrEqual(AA_NON_TEXT);
   });

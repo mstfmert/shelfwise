@@ -1,12 +1,23 @@
 import { StyleSheet, View, type ViewProps } from 'react-native';
 
-import { radius, spacing, usePalette } from '../theme';
+import { elevation, radius, spacing, usePalette } from '../theme';
 
-export function Card({ style, ...rest }: ViewProps) {
+interface CardProps extends ViewProps {
+  /** `flat` drops the shadow, for cards inside other cards or lists. */
+  flat?: boolean;
+}
+
+export function Card({ style, flat = false, ...rest }: CardProps) {
   const palette = usePalette();
+  const dark = palette.scheme === 'dark';
   return (
     <View
-      style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.surfaceMuted }, style]}
+      style={[
+        styles.card,
+        { backgroundColor: palette.surface, borderColor: dark || flat ? palette.hairline : 'transparent' },
+        !flat && elevation(palette),
+        style,
+      ]}
       {...rest}
     />
   );
@@ -15,7 +26,7 @@ export function Card({ style, ...rest }: ViewProps) {
 const styles = StyleSheet.create({
   card: {
     borderRadius: radius.lg,
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     padding: spacing.lg,
     gap: spacing.sm,
   },

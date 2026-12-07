@@ -1,123 +1,226 @@
-import { memo } from 'react';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { memo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Image, StyleSheet, View, type AccessibilityActionEvent } from 'react-native';
+import { Pressable, StyleSheet, View, type AccessibilityActionEvent } from 'react-native';
+import ReanimatedSwipeable, {
+  SwipeDirection,
+  type SwipeableMethods,
+} from 'react-native-gesture-handler/ReanimatedSwipeable';
+import Animated, {
+  useAnimatedStyle,
+  type SharedValue,
+  interpolate,
+  Extrapolation,
+} from 'react-native-reanimated';
 
 import type { LocalDate } from '@/domain/dates';
 import { daysUntilExpiry, getExpiryStatus } from '@/domain/expiry';
 import type { ItemOutcome, PantryItem } from '@/domain/pantry';
 
 import { expiryText, formatDate } from '../format';
-import { radius, spacing, usePalette } from '../theme';
+import { haptics } from '../haptics';
+import { elevation, radius, spacing, usePalette } from '../theme';
 import { AppText } from './AppText';
-import { Button } from './Button';
-import { Card } from './Card';
+import type { IconName } from './Button';
+import { DaysBadge } from './DaysBadge';
 import { ExpiryPill } from './ExpiryPill';
+import { LOCATION_ICONS, Thumbnail } from './Thumbnail';
 
 interface PantryItemRowProps {
   item: PantryItem;
   today: LocalDate;
   onResolve: (item: PantryItem, outcome: ItemOutcome) => void;
+  onOpen: (item: PantryItem) => void;
   onDelete: (item: PantryItem) => void;
 }
 
+const SWIPE_ACTION_WIDTH = 112;
+const SWIPE_THRESHOLD = 72;
+
+function SwipeAction({
+  progress,
+  side,
+  label,
+  icon,
+  color,
+  textColor,
+}: {
+  progress: SharedValue<number>;
+  side: 'left' | 'right';
+  label: string;
+  icon: IconName;
+  color: string;
+  textColor: string;
+}) {
+  // Only the side being swiped is painted: both action panels fill the row and overlap.
+  const fill = useAnimatedStyle(() => ({ opacity: progress.value > 0 ? 1 : 0 }));
+  const content = useAnimatedStyle(() => ({
+    opacity: interpolate(progress.value, [0, 0.4, 1], [0, 0.6, 1], Extrapolation.CLAMP),
+    transform: [{ scale: interpolate(progress.value, [0, 1], [0.7, 1], Extrapolation.CLAMP) }],
+  }));
+  return (
+    // The panel keeps a fixed width, which is how far the row opens; the colour
+    // behind it reaches across the whole row.
+    <View style={styles.swipeAction} importantForAccessibility="no-hide-descendants">
+      <Animated.View
+        style={[
+          styles.swipeFill,
+          side === 'left' ? { left: 0 } : { right: 0 },
+          { backgroundColor: color },
+          fill,
+        ]}
+      />
+      <Animated.View style={[styles.swipeContent, content]}>
+        <MaterialCommunityIcons name={icon} size={24} color={textColor} />
+        <AppText variant="label" color={textColor}>
+          {label}
+        </AppText>
+      </Animated.View>
+    </View>
+  );
+}
+
 /**
- * One pantry item. Screen readers hear a single summary and also get "used",
- * "wasted" and "delete" as actions on the row, so they can act on an item
- * without swiping through all of its buttons. The buttons stay reachable too.
+ * One pantry item. Swipe right for "used", left for "wasted", tap for details.
+ * Screen readers hear a single summary and get the same choices as custom
+ * actions, so nothing depends on the swipe gesture.
  */
 export const PantryItemRow = memo(function PantryItemRow({
   item,
   today,
   onResolve,
+  onOpen,
   onDelete,
 }: PantryItemRowProps) {
   const { t, i18n } = useTranslation();
   const palette = usePalette();
+  const swipeable = useRef<SwipeableMethods>(null);
+  const days = daysUntilExpiry(item.expiryDate, today);
   const status = getExpiryStatus(item.expiryDate, today);
-  const expiry = expiryText(t, daysUntilExpiry(item.expiryDate, today));
+  const expiry = expiryText(t, days);
+  const location = t(`locations.${item.location}`);
 
   const onAccessibilityAction = ({ nativeEvent }: AccessibilityActionEvent) => {
     if (nativeEvent.actionName === 'markUsed') onResolve(item, 'used');
     if (nativeEvent.actionName === 'markWasted') onResolve(item, 'wasted');
+    if (nativeEvent.actionName === 'edit') onOpen(item);
     if (nativeEvent.actionName === 'delete') onDelete(item);
   };
 
+  // Acts as soon as the finger lets go past the threshold, not after the row settles.
+  const onSwipeableWillOpen = (direction: SwipeDirection) => {
+    // RIGHT: the row moved right and uncovered the "used" action on its left.
+    const outcome: ItemOutcome = direction === SwipeDirection.RIGHT ? 'used' : 'wasted';
+    if (outcome === 'used') haptics.success();
+    else haptics.warning();
+    swipeable.current?.close();
+    onResolve(item, outcome);
+  };
+
   return (
-    <Card testID={`pantry-item-${item.id}`}>
-      <View
-        accessible
-        accessibilityLabel={t('pantry.itemLabel', {
-          name: item.name,
-          quantity: item.quantity,
-          expiry: `${expiry} (${formatDate(item.expiryDate, i18n.language)})`,
-        })}
-        accessibilityActions={[
-          { name: 'markUsed', label: t('pantry.markUsed') },
-          { name: 'markWasted', label: t('pantry.markWasted') },
-          { name: 'delete', label: t('common.delete') },
-        ]}
-        onAccessibilityAction={onAccessibilityAction}
-        style={styles.header}
-      >
-        {item.imageUrl ? (
-          <Image source={{ uri: item.imageUrl }} style={styles.image} accessibilityIgnoresInvertColors />
-        ) : (
-          <View style={[styles.image, { backgroundColor: palette.surfaceMuted }]} />
+    <View style={[styles.shadow, elevation(palette)]}>
+      <ReanimatedSwipeable
+        ref={swipeable}
+        friction={1.6}
+        leftThreshold={SWIPE_THRESHOLD}
+        rightThreshold={SWIPE_THRESHOLD}
+        overshootFriction={8}
+        containerStyle={[styles.container, { backgroundColor: palette.surface }]}
+        renderLeftActions={(progress) => (
+          <SwipeAction
+            progress={progress}
+            side="left"
+            label={t('pantry.swipeUsed')}
+            icon="check-circle"
+            color={palette.swipe.used}
+            textColor={palette.swipe.text}
+          />
         )}
-        <View style={styles.text}>
-          <AppText variant="bodyStrong" numberOfLines={2}>
-            {item.name}
-            {item.quantity > 1 ? (
-              <AppText muted>{`  ${t('pantry.quantity', { count: item.quantity })}`}</AppText>
-            ) : null}
-          </AppText>
-          {item.brand ? (
-            <AppText variant="caption" muted numberOfLines={1}>
-              {item.brand}
+        renderRightActions={(progress) => (
+          <SwipeAction
+            progress={progress}
+            side="right"
+            label={t('pantry.swipeWasted')}
+            icon="delete-variant"
+            color={palette.swipe.wasted}
+            textColor={palette.swipe.text}
+          />
+        )}
+        onSwipeableWillOpen={onSwipeableWillOpen}
+        testID={`swipe-${item.id}`}
+      >
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t('pantry.itemLabel', {
+            name: item.name,
+            quantity: item.quantity,
+            location,
+            expiry: `${expiry} (${formatDate(item.expiryDate, i18n.language)})`,
+          })}
+          accessibilityHint={t('pantry.openHint')}
+          accessibilityActions={[
+            { name: 'markUsed', label: t('pantry.markUsed') },
+            { name: 'markWasted', label: t('pantry.markWasted') },
+            { name: 'edit', label: t('common.edit') },
+            { name: 'delete', label: t('common.delete') },
+          ]}
+          onAccessibilityAction={onAccessibilityAction}
+          onPress={() => onOpen(item)}
+          onLongPress={() => {
+            haptics.impact();
+            onOpen(item);
+          }}
+          style={({ pressed }) => [
+            styles.row,
+            { backgroundColor: pressed ? palette.surfaceMuted : palette.surface },
+          ]}
+          testID={`pantry-item-${item.id}`}
+        >
+          <Thumbnail uri={item.imageUrl} location={item.location} />
+          <View style={styles.text}>
+            <AppText variant="bodyStrong" numberOfLines={2}>
+              {item.name}
+              {item.quantity > 1 ? (
+                <AppText
+                  variant="body"
+                  muted
+                >{`  ${t('pantry.quantity', { count: item.quantity })}`}</AppText>
+              ) : null}
             </AppText>
-          ) : null}
-          <ExpiryPill status={status} label={expiry} />
-          <AppText variant="caption" muted>
-            {formatDate(item.expiryDate, i18n.language)}
-          </AppText>
-        </View>
-      </View>
-      <View style={styles.actions}>
-        <Button
-          label={t('pantry.markUsed')}
-          icon="check"
-          variant="secondary"
-          compact
-          onPress={() => onResolve(item, 'used')}
-          style={styles.action}
-          testID={`mark-used-${item.id}`}
-        />
-        <Button
-          label={t('pantry.markWasted')}
-          icon="delete-variant"
-          variant="secondary"
-          compact
-          onPress={() => onResolve(item, 'wasted')}
-          style={styles.action}
-          testID={`mark-wasted-${item.id}`}
-        />
-        <Button
-          label={t('common.delete')}
-          icon="close"
-          variant="ghost"
-          compact
-          onPress={() => onDelete(item)}
-          testID={`delete-${item.id}`}
-        />
-      </View>
-    </Card>
+            <View style={styles.meta}>
+              <MaterialCommunityIcons
+                name={LOCATION_ICONS[item.location]}
+                size={14}
+                color={palette.textMuted}
+                importantForAccessibility="no"
+              />
+              <AppText variant="caption" muted numberOfLines={1} style={styles.metaText}>
+                {item.brand ? `${location} · ${item.brand}` : location}
+              </AppText>
+            </View>
+            <ExpiryPill status={status} label={expiry} />
+          </View>
+          <DaysBadge days={days} status={status} />
+        </Pressable>
+      </ReanimatedSwipeable>
+    </View>
   );
 });
 
 const styles = StyleSheet.create({
-  header: { flexDirection: 'row', gap: spacing.md },
-  image: { width: 56, height: 56, borderRadius: radius.sm },
-  text: { flex: 1, gap: spacing.xs },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.xs },
-  action: { flexGrow: 1 },
+  shadow: { borderRadius: radius.lg },
+  container: { borderRadius: radius.lg, overflow: 'hidden' },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    padding: spacing.md,
+    paddingRight: spacing.lg,
+  },
+  text: { flex: 1, gap: 6 },
+  meta: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  metaText: { flexShrink: 1 },
+  swipeAction: { width: SWIPE_ACTION_WIDTH, alignItems: 'center', justifyContent: 'center' },
+  swipeFill: { position: 'absolute', top: 0, bottom: 0, width: 2000 },
+  swipeContent: { alignItems: 'center', gap: 2 },
 });

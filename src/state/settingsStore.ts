@@ -11,6 +11,9 @@ interface SettingsState {
   language: LanguagePreference;
   setReminderDaysBefore: (days: number) => void;
   setLanguage: (language: LanguagePreference) => void;
+  /** The pantry explains swiping once, until the user dismisses the tip. */
+  swipeHintSeen: boolean;
+  dismissSwipeHint: () => void;
   /** Not persisted. Bumped when notification permission changes so reminders are rebuilt. */
   remindersRevision: number;
   bumpReminders: () => void;
@@ -24,6 +27,8 @@ export const useSettingsStore = create<SettingsState>()(
       language: 'system',
       setReminderDaysBefore: (reminderDaysBefore) => set({ reminderDaysBefore }),
       setLanguage: (language) => set({ language }),
+      swipeHintSeen: false,
+      dismissSwipeHint: () => set({ swipeHintSeen: true }),
       remindersRevision: 0,
       bumpReminders: () => set((state) => ({ remindersRevision: state.remindersRevision + 1 })),
     }),
@@ -31,7 +36,11 @@ export const useSettingsStore = create<SettingsState>()(
       name: 'settings',
       version: 1,
       storage: createJSONStorage(() => Storage),
-      partialize: ({ reminderDaysBefore, language }) => ({ reminderDaysBefore, language }),
+      partialize: ({ reminderDaysBefore, language, swipeHintSeen }) => ({
+        reminderDaysBefore,
+        language,
+        swipeHintSeen,
+      }),
     },
   ),
 );

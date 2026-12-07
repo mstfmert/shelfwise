@@ -33,6 +33,7 @@ function item(id: number, expiryDate: string): PantryItem {
     quantity: 1,
     expiryDate: expiryDate as LocalDate,
     addedAt: '2026-12-01' as LocalDate,
+    location: 'fridge',
     state: 'active',
     resolvedAt: null,
   };

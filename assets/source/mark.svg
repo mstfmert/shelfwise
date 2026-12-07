@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- Shelfwise mark: a leaf whose veins are barcode bars. Foreground only, centred in the adaptive-icon safe zone. -->
+  <defs>
+    <mask id="bars">
+      <rect width="1024" height="1024" fill="#fff"/>
+      <g fill="#000" transform="rotate(-38 512 512)">
+        <rect x="430" y="392" width="22" height="248" rx="11"/>
+        <rect x="474" y="372" width="12" height="288" rx="6"/>
+        <rect x="508" y="362" width="30" height="308" rx="12"/>
+        <rect x="560" y="372" width="12" height="288" rx="6"/>
+        <rect x="594" y="392" width="22" height="248" rx="11"/>
+      </g>
+    </mask>
+  </defs>
+  <g transform="translate(-26 -26)">
+  <g mask="url(#bars)">
+    <path id="leaf" fill="#FFFFFF" transform="rotate(-38 512 512)"
+      d="M512 246 C 690 330 740 560 512 778 C 284 560 334 330 512 246 Z"/>
+  </g>
+  <path fill="none" stroke="#FFFFFF" stroke-width="26" stroke-linecap="round"
+    d="M 672 716 Q 714 772 776 786"/>
+  </g>
+</svg>

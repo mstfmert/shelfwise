@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { OffError } from '@/api/openFoodFacts';
 import { addDays, toLocalDate, type LocalDate } from '@/domain/dates';
-import type { ItemOutcome, NewPantryItem } from '@/domain/pantry';
+import type { ConsumeResult, ItemOutcome, NewPantryItem, PantryItemChanges } from '@/domain/pantry';
 
 import { useRepositories } from './database';
 import { loadProduct } from './productLoader';
@@ -11,6 +11,7 @@ export const queryKeys = {
   product: (barcode: string) => ['product', barcode] as const,
   pantry: ['pantry'] as const,
   activeItems: ['pantry', 'active'] as const,
+  item: (id: number) => ['pantry', 'item', id] as const,
   resolvedItems: (since: LocalDate) => ['pantry', 'resolved', since] as const,
 };
 
@@ -69,6 +70,35 @@ function usePantryMutation<TVariables, TResult>(mutationFn: (variables: TVariabl
 export function useAddItem() {
   const { pantry } = useRepositories();
   return usePantryMutation((item: NewPantryItem) => pantry.add(item, toLocalDate(new Date())));
+}
+
+export function useItem(id: number) {
+  const { pantry } = useRepositories();
+  return useQuery({
+    queryKey: queryKeys.item(id),
+    queryFn: () => pantry.getById(id),
+    networkMode: 'always',
+  });
+}
+
+export function useUpdateItem() {
+  const { pantry } = useRepositories();
+  return usePantryMutation(({ id, changes }: { id: number; changes: PantryItemChanges }) =>
+    pantry.update(id, changes),
+  );
+}
+
+/** Takes some or all pieces of an item out as used or wasted; the result undoes it. */
+export function useConsumeItem() {
+  const { pantry } = useRepositories();
+  return usePantryMutation(({ id, amount, outcome }: { id: number; amount: number; outcome: ItemOutcome }) =>
+    pantry.consume(id, amount, outcome, toLocalDate(new Date())),
+  );
+}
+
+export function useUndoConsume() {
+  const { pantry } = useRepositories();
+  return usePantryMutation((result: ConsumeResult) => pantry.undoConsume(result));
 }
 
 export function useResolveItem() {

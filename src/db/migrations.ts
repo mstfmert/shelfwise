@@ -27,6 +27,11 @@ export const MIGRATIONS: readonly string[] = [
     fetched_at INTEGER NOT NULL
   );
   `,
+  // 2: where an item is kept. Existing items are assumed to be in the fridge.
+  `
+  ALTER TABLE pantry_items ADD COLUMN location TEXT NOT NULL DEFAULT 'fridge'
+    CHECK (location IN ('fridge', 'freezer', 'pantry'));
+  `,
 ];
 
 export const LATEST_SCHEMA_VERSION = MIGRATIONS.length;

@@ -1,9 +1,10 @@
 import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   AccessibilityInfo,
+  ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -11,21 +12,34 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { useAddItem } from '@/data/queries';
+import { useAddItem, useItem, useUpdateItem } from '@/data/queries';
 import { useToday } from '@/data/useToday';
-import { addDays, toLocalDate, type LocalDate } from '@/domain/dates';
-import { MAX_QUANTITY, validateNewItem, type NewPantryItem } from '@/domain/pantry';
+import { addDays, atLocalTime, toLocalDate, type LocalDate } from '@/domain/dates';
+import {
+  DEFAULT_LOCATION,
+  MAX_QUANTITY,
+  STORAGE_LOCATIONS,
+  validateNewItem,
+  type NewPantryItem,
+  type PantryItem,
+  type StorageLocation,
+} from '@/domain/pantry';
 import { reportError } from '@/monitoring/sentry';
 import { requestNotificationPermission } from '@/notifications/reminderScheduler';
 import { useSettingsStore } from '@/state/settingsStore';
 import { useToastStore } from '@/state/toastStore';
 import { AppText } from '@/ui/components/AppText';
 import { Button } from '@/ui/components/Button';
+import { Card } from '@/ui/components/Card';
 import { Chip } from '@/ui/components/Chip';
+import { SegmentedControl } from '@/ui/components/SegmentedControl';
+import { Stepper } from '@/ui/components/Stepper';
+import { LOCATION_ICONS, Thumbnail } from '@/ui/components/Thumbnail';
 import { formatDate } from '@/ui/format';
-import { MIN_TOUCH_TARGET, radius, spacing, usePalette } from '@/ui/theme';
-import { atLocalTime } from '@/domain/dates';
+import { haptics } from '@/ui/haptics';
+import { MIN_TOUCH_TARGET, radius, spacing, typography, usePalette } from '@/ui/theme';
 
 const QUICK_DAYS = [
   { key: 'days3', days: 3 },
@@ -33,21 +47,43 @@ const QUICK_DAYS = [
   { key: 'weeks2', days: 14 },
   { key: 'month1', days: 30 },
 ] as const;
+const FREEZER_QUICK = { key: 'months3', days: 90 } as const;
 
-type Params = { barcode?: string; name?: string; brand?: string; imageUrl?: string };
+type Params = { id?: string; barcode?: string; name?: string; brand?: string; imageUrl?: string };
 
+/** Adds a new item, or edits one when opened with `id`. */
 export default function AddItemScreen() {
   const params = useLocalSearchParams<Params>();
+  const editId = params.id ? Number(params.id) : null;
+  const { t } = useTranslation();
+  const palette = usePalette();
+  const existing = useItem(editId ?? -1);
+
+  if (editId !== null && existing.isPending) {
+    return (
+      <View style={styles.center}>
+        <ActivityIndicator size="large" color={palette.primary} accessibilityLabel={t('common.loading')} />
+      </View>
+    );
+  }
+  const item = editId === null ? null : (existing.data ?? null);
+  return <ItemForm key={item?.id ?? 'new'} item={item} params={params} />;
+}
+
+function ItemForm({ item, params }: { item: PantryItem | null; params: Params }) {
   const { t, i18n } = useTranslation();
   const palette = usePalette();
+  const insets = useSafeAreaInsets();
   const today = useToday();
   const addItem = useAddItem();
+  const updateItem = useUpdateItem();
   const showToast = useToastStore((s) => s.show);
   const bumpReminders = useSettingsStore((s) => s.bumpReminders);
 
-  const [name, setName] = useState(params.name ?? '');
-  const [quantity, setQuantity] = useState(1);
-  const [expiryDate, setExpiryDate] = useState<LocalDate>(() => addDays(today, 7));
+  const [name, setName] = useState(item?.name ?? params.name ?? '');
+  const [quantity, setQuantity] = useState(item?.quantity ?? 1);
+  const [expiryDate, setExpiryDate] = useState<LocalDate>(() => item?.expiryDate ?? addDays(today, 7));
+  const [location, setLocation] = useState<StorageLocation>(item?.location ?? DEFAULT_LOCATION);
   const [showPicker, setShowPicker] = useState(false);
   const [nameError, setNameError] = useState(false);
 
@@ -56,26 +92,40 @@ export default function AddItemScreen() {
     if (event.type === 'set' && date) setExpiryDate(toLocalDate(date));
   };
 
+  const quickChoices = location === 'freezer' ? [...QUICK_DAYS.slice(1), FREEZER_QUICK] : QUICK_DAYS;
+  const saving = addItem.isPending || updateItem.isPending;
+
   const save = async () => {
-    const item: NewPantryItem = {
-      barcode: params.barcode || null,
-      name,
-      brand: params.brand || null,
-      imageUrl: params.imageUrl || null,
-      quantity,
-      expiryDate,
-    };
-    const errors = validateNewItem(item);
-    if (errors.includes('nameRequired')) {
+    if (validateNewItem({ name, quantity }).includes('nameRequired')) {
       setNameError(true);
+      haptics.warning();
       AccessibilityInfo.announceForAccessibility(t('addItem.nameRequired'));
       return;
     }
     try {
-      await addItem.mutateAsync(item);
+      if (item) {
+        await updateItem.mutateAsync({ id: item.id, changes: { name, quantity, expiryDate, location } });
+      } else {
+        const newItem: NewPantryItem = {
+          barcode: params.barcode || null,
+          name,
+          brand: params.brand || null,
+          imageUrl: params.imageUrl || null,
+          quantity,
+          expiryDate,
+          location,
+        };
+        await addItem.mutateAsync(newItem);
+      }
     } catch (error) {
       reportError(error, { area: 'add-item' });
       showToast({ message: t('addItem.saveError') });
+      return;
+    }
+    haptics.success();
+    if (item) {
+      showToast({ message: t('addItem.updated') });
+      router.back();
       return;
     }
     // Ask for notifications in context, right after the first thing worth reminding about.
@@ -85,89 +135,89 @@ export default function AddItemScreen() {
     router.navigate('/pantry');
   };
 
+  const imageUrl = item ? item.imageUrl : params.imageUrl || null;
+
   return (
     <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <View style={styles.field}>
-          <AppText variant="label" nativeID="name-label">
-            {t('addItem.name')}
-          </AppText>
-          <TextInput
-            value={name}
-            onChangeText={(value) => {
-              setName(value);
-              if (nameError) setNameError(false);
-            }}
-            accessibilityLabel={t('addItem.name')}
-            aria-labelledby="name-label"
-            aria-invalid={nameError}
-            autoCapitalize="sentences"
-            maxLength={120}
-            style={[
-              styles.input,
-              { color: palette.text, borderColor: nameError ? palette.danger : palette.border },
-            ]}
-            testID="item-name"
-          />
-          {nameError ? (
-            <AppText color={palette.danger} testID="name-error">
-              {t('addItem.nameRequired')}
+      {item ? <Stack.Screen options={{ title: t('addItem.editTitle') }} /> : null}
+      <ScrollView
+        contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + spacing.xl }]}
+        keyboardShouldPersistTaps="handled"
+      >
+        <View style={styles.nameRow}>
+          <Thumbnail uri={imageUrl} location={location} size={64} />
+          <View style={styles.field}>
+            <AppText variant="label" nativeID="name-label">
+              {t('addItem.name')}
             </AppText>
-          ) : null}
-        </View>
-
-        <View style={styles.field}>
-          <AppText variant="label">{t('addItem.quantity')}</AppText>
-          <View
-            style={styles.stepper}
-            accessible
-            accessibilityRole="adjustable"
-            accessibilityLabel={t('addItem.quantity')}
-            accessibilityValue={{
-              min: 1,
-              max: MAX_QUANTITY,
-              now: quantity,
-              text: t('addItem.quantityValue', { count: quantity }),
-            }}
-            accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
-            onAccessibilityAction={({ nativeEvent }) => {
-              if (nativeEvent.actionName === 'increment') setQuantity((q) => Math.min(MAX_QUANTITY, q + 1));
-              if (nativeEvent.actionName === 'decrement') setQuantity((q) => Math.max(1, q - 1));
-            }}
-          >
-            <Button
-              label={t('addItem.decrease')}
-              icon="minus"
-              iconOnly
-              variant="secondary"
-              compact
-              disabled={quantity <= 1}
-              onPress={() => setQuantity((q) => Math.max(1, q - 1))}
-              testID="quantity-decrease"
+            <TextInput
+              value={name}
+              onChangeText={(value) => {
+                setName(value);
+                if (nameError) setNameError(false);
+              }}
+              accessibilityLabel={t('addItem.name')}
+              aria-labelledby="name-label"
+              aria-invalid={nameError}
+              autoCapitalize="sentences"
+              maxLength={120}
+              style={[
+                styles.input,
+                {
+                  color: palette.text,
+                  backgroundColor: palette.surface,
+                  borderColor: nameError ? palette.danger : palette.border,
+                },
+              ]}
+              testID="item-name"
             />
-            <AppText variant="heading" style={styles.quantity} testID="quantity-value">
-              {quantity}
-            </AppText>
-            <Button
-              label={t('addItem.increase')}
-              icon="plus"
-              iconOnly
-              variant="secondary"
-              compact
-              disabled={quantity >= MAX_QUANTITY}
-              onPress={() => setQuantity((q) => Math.min(MAX_QUANTITY, q + 1))}
-              testID="quantity-increase"
-            />
+            {nameError ? (
+              <AppText color={palette.danger} testID="name-error">
+                {t('addItem.nameRequired')}
+              </AppText>
+            ) : null}
           </View>
         </View>
 
-        <View style={styles.field}>
+        <Card style={styles.card}>
+          <AppText variant="label">{t('locations.label')}</AppText>
+          <SegmentedControl
+            segments={STORAGE_LOCATIONS.map((value) => ({
+              value,
+              label: t(`locations.${value}`),
+              icon: LOCATION_ICONS[value],
+            }))}
+            value={location}
+            onChange={setLocation}
+            accessibilityLabel={t('locations.label')}
+            testIDPrefix="item-location"
+          />
+          {location === 'freezer' ? (
+            <AppText variant="caption" muted testID="freezer-hint">
+              {t('addItem.freezerHint')}
+            </AppText>
+          ) : null}
+        </Card>
+
+        <Card style={styles.card}>
+          <AppText variant="label">{t('addItem.quantity')}</AppText>
+          <Stepper
+            value={quantity}
+            min={1}
+            max={MAX_QUANTITY}
+            onChange={setQuantity}
+            label={t('addItem.quantity')}
+            testIDPrefix="quantity"
+          />
+        </Card>
+
+        <Card style={styles.card}>
           <AppText variant="label">{t('addItem.expiry')}</AppText>
-          <AppText variant="heading" testID="expiry-value">
+          <AppText variant="title" testID="expiry-value">
             {formatDate(expiryDate, i18n.language)}
           </AppText>
           <View style={styles.chips}>
-            {QUICK_DAYS.map(({ key, days }) => {
+            {quickChoices.map(({ key, days }) => {
               const value = addDays(today, days);
               return (
                 <Chip
@@ -183,8 +233,8 @@ export default function AddItemScreen() {
           </View>
           <Button
             label={t('addItem.pickDate')}
-            icon="calendar"
-            variant="secondary"
+            icon="calendar-month-outline"
+            variant="tonal"
             onPress={() => setShowPicker(true)}
             testID="pick-date"
           />
@@ -196,12 +246,12 @@ export default function AddItemScreen() {
               onChange={onPicked}
             />
           ) : null}
-        </View>
+        </Card>
 
         <Button
           label={t('common.save')}
-          icon="content-save"
-          loading={addItem.isPending}
+          icon="check"
+          loading={saving}
           onPress={() => void save()}
           testID="save-item"
         />
@@ -212,16 +262,17 @@ export default function AddItemScreen() {
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  content: { padding: spacing.lg, gap: spacing.xl },
-  field: { gap: spacing.sm },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  content: { padding: spacing.lg, gap: spacing.lg },
+  nameRow: { flexDirection: 'row', gap: spacing.md, alignItems: 'flex-start' },
+  field: { flex: 1, gap: spacing.sm },
+  card: { gap: spacing.md },
   input: {
-    minHeight: MIN_TOUCH_TARGET,
+    ...typography.body,
+    minHeight: MIN_TOUCH_TARGET + 4,
     borderWidth: 1.5,
     borderRadius: radius.md,
     paddingHorizontal: spacing.md,
-    fontSize: 16,
   },
-  stepper: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg },
-  quantity: { minWidth: 40, textAlign: 'center' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
 });

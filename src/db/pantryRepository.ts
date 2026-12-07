@@ -1,5 +1,14 @@
 import type { LocalDate } from '@/domain/dates';
-import type { ItemOutcome, ItemState, NewPantryItem, PantryItem } from '@/domain/pantry';
+import {
+  DEFAULT_LOCATION,
+  type ConsumeResult,
+  type ItemOutcome,
+  type ItemState,
+  type NewPantryItem,
+  type PantryItem,
+  type PantryItemChanges,
+  type StorageLocation,
+} from '@/domain/pantry';
 
 import type { SqlDatabase } from './sql';
 
@@ -12,6 +21,7 @@ interface PantryRow {
   quantity: number;
   expiry_date: string;
   added_at: string;
+  location: StorageLocation;
   state: ItemState;
   resolved_at: string | null;
 }
@@ -26,13 +36,26 @@ function toItem(row: PantryRow): PantryItem {
     quantity: row.quantity,
     expiryDate: row.expiry_date as LocalDate,
     addedAt: row.added_at as LocalDate,
+    location: row.location,
     state: row.state,
     resolvedAt: row.resolved_at as LocalDate | null,
   };
 }
 
+async function inTransaction<T>(db: SqlDatabase, work: () => Promise<T>): Promise<T> {
+  await db.execAsync('BEGIN');
+  try {
+    const result = await work();
+    await db.execAsync('COMMIT');
+    return result;
+  } catch (error) {
+    await db.execAsync('ROLLBACK');
+    throw error;
+  }
+}
+
 export function createPantryRepository(db: SqlDatabase) {
-  return {
+  const repository = {
     async listActive(): Promise<PantryItem[]> {
       const rows = await db.getAllAsync<PantryRow>(
         `SELECT * FROM pantry_items WHERE state = 'active' ORDER BY expiry_date, name, id`,
@@ -57,11 +80,30 @@ export function createPantryRepository(db: SqlDatabase) {
 
     async add(item: NewPantryItem, today: LocalDate): Promise<number> {
       const result = await db.runAsync(
-        `INSERT INTO pantry_items (barcode, name, brand, image_url, quantity, expiry_date, added_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
-        [item.barcode, item.name.trim(), item.brand, item.imageUrl, item.quantity, item.expiryDate, today],
+        `INSERT INTO pantry_items (barcode, name, brand, image_url, quantity, expiry_date, added_at, location)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          item.barcode,
+          item.name.trim(),
+          item.brand,
+          item.imageUrl,
+          item.quantity,
+          item.expiryDate,
+          today,
+          item.location ?? DEFAULT_LOCATION,
+        ],
       );
       return result.lastInsertRowId;
+    },
+
+    /** Changes an item that is still in the pantry. Returns `false` when it is not active. */
+    async update(id: number, changes: PantryItemChanges): Promise<boolean> {
+      const result = await db.runAsync(
+        `UPDATE pantry_items SET name = ?, quantity = ?, expiry_date = ?, location = ?
+         WHERE id = ? AND state = 'active'`,
+        [changes.name.trim(), changes.quantity, changes.expiryDate, changes.location, id],
+      );
+      return result.changes === 1;
     },
 
     /** Marks an active item as used or wasted. Returns `false` when it was not active. */
@@ -71,6 +113,53 @@ export function createPantryRepository(db: SqlDatabase) {
         [outcome, today, id],
       );
       return result.changes === 1;
+    },
+
+    /**
+     * Takes `amount` pieces out of an active item. Taking all of them resolves
+     * the item; taking fewer splits off a resolved copy with that quantity, so
+     * statistics count exactly what was used or wasted. Returns `null` when the
+     * item is not active.
+     */
+    async consume(
+      id: number,
+      amount: number,
+      outcome: ItemOutcome,
+      today: LocalDate,
+    ): Promise<ConsumeResult | null> {
+      return inTransaction(db, async () => {
+        const item = await repository.getById(id);
+        if (!item || item.state !== 'active' || amount < 1) return null;
+        if (amount >= item.quantity) {
+          await repository.resolve(id, outcome, today);
+          return { kind: 'all', id };
+        }
+        await db.runAsync('UPDATE pantry_items SET quantity = quantity - ? WHERE id = ?', [amount, id]);
+        const inserted = await db.runAsync(
+          `INSERT INTO pantry_items
+             (barcode, name, brand, image_url, quantity, expiry_date, added_at, location, state, resolved_at)
+           SELECT barcode, name, brand, image_url, ?, expiry_date, added_at, location, ?, ?
+           FROM pantry_items WHERE id = ?`,
+          [amount, outcome, today, id],
+        );
+        return { kind: 'partial', id, resolvedId: inserted.lastInsertRowId, amount };
+      });
+    },
+
+    /** Reverts a `consume`. */
+    async undoConsume(result: ConsumeResult): Promise<boolean> {
+      if (result.kind === 'all') return repository.reopen(result.id);
+      return inTransaction(db, async () => {
+        const removed = await db.runAsync(`DELETE FROM pantry_items WHERE id = ? AND state != 'active'`, [
+          result.resolvedId,
+        ]);
+        if (removed.changes !== 1) return false;
+        await db.runAsync('UPDATE pantry_items SET quantity = quantity + ? WHERE id = ?', [
+          result.amount,
+          result.id,
+        ]);
+        return true;
+      });
     },
 
     /** Puts a resolved item back into the pantry (undo). */
@@ -87,6 +176,7 @@ export function createPantryRepository(db: SqlDatabase) {
       return result.changes === 1;
     },
   };
+  return repository;
 }
 
 export type PantryRepository = ReturnType<typeof createPantryRepository>;

@@ -20,7 +20,7 @@ const mockRepositories = {
   productCache: createProductCache(mockDb),
 };
 jest.mock('@/data/database', () => ({ useRepositories: () => mockRepositories }));
-jest.mock('expo-router', () => ({ router: { navigate: jest.fn() } }));
+jest.mock('expo-router', () => ({ router: { navigate: jest.fn(), push: jest.fn() } }));
 
 const { pantry } = mockRepositories;
 const today = toLocalDate(new Date());
@@ -47,14 +47,14 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   await mockDb.execAsync('DELETE FROM pantry_items');
-  usePantryFilterStore.setState({ filter: 'all' });
+  usePantryFilterStore.setState({ filter: 'all', location: 'all' });
   useToastStore.setState({ toast: null });
 });
 
 async function seed() {
   const base = { barcode: null, brand: null, imageUrl: null, quantity: 1 };
   await pantry.add({ ...base, name: 'Milk', expiryDate: addDays(today, 1) }, today);
-  await pantry.add({ ...base, name: 'Rice', expiryDate: addDays(today, 200) }, today);
+  await pantry.add({ ...base, name: 'Rice', expiryDate: addDays(today, 200), location: 'pantry' }, today);
   await pantry.add({ ...base, name: 'Spinach', expiryDate: addDays(today, -2) }, today);
 }
 
@@ -78,14 +78,34 @@ describe('PantryScreen', () => {
     expect(screen.getByRole('button', { name: 'Expiring soon (1)', selected: true })).toBeOnTheScreen();
   });
 
+  it('searches by name and filters by place', async () => {
+    await seed();
+    await render(<PantryScreen />, { wrapper });
+    expect(await screen.findByText('3 items')).toBeOnTheScreen();
+
+    await fireEvent.changeText(screen.getByTestId('pantry-search'), 'RİCE');
+    expect(screen.getByText('Rice')).toBeOnTheScreen();
+    expect(screen.queryByText('Milk')).toBeNull();
+
+    await fireEvent.changeText(screen.getByTestId('pantry-search'), 'bread');
+    expect(screen.getByText('No matches')).toBeOnTheScreen();
+
+    await fireEvent.press(screen.getByTestId('pantry-search-clear'));
+    await fireEvent.press(screen.getByRole('tab', { name: 'Cupboard, 1' }));
+    expect(screen.getByText('Rice')).toBeOnTheScreen();
+    expect(screen.queryByText('Spinach')).toBeNull();
+    expect(screen.getByRole('button', { name: 'All (1)', selected: true })).toBeOnTheScreen();
+  });
+
   it('marks an item as used and can undo it', async () => {
     await seed();
     await render(<PantryScreen />, { wrapper });
 
-    // The first "Used" button belongs to the first (soonest) item.
-    const [firstUsed] = await screen.findAllByRole('button', { name: 'Used' });
-    if (!firstUsed) throw new Error('No "Used" button');
-    await fireEvent.press(firstUsed);
+    // Spinach is the soonest item; screen readers (and this test) use the row's custom action.
+    const row = await screen.findByLabelText(/^Spinach, quantity 1/);
+    await act(async () => {
+      await fireEvent(row, 'accessibilityAction', { nativeEvent: { actionName: 'markUsed' } });
+    });
     await waitFor(() => expect(screen.getByText('Spinach marked as used')).toBeOnTheScreen());
     await waitFor(() => expect(screen.queryByText('Spinach')).toBeNull());
     expect(await pantry.listResolvedSince(addDays(today, -1))).toMatchObject([

@@ -15,6 +15,7 @@ import { AppText } from '@/ui/components/AppText';
 import { Button } from '@/ui/components/Button';
 import { Card } from '@/ui/components/Card';
 import { Chip } from '@/ui/components/Chip';
+import { IconTitle } from '@/ui/components/IconTitle';
 import { spacing, usePalette } from '@/ui/theme';
 
 const LANGUAGE_OPTIONS: LanguagePreference[] = ['system', ...SUPPORTED_LANGUAGES];
@@ -45,7 +46,7 @@ export default function SettingsScreen() {
   return (
     <ScrollView contentContainerStyle={styles.content}>
       <Card>
-        <AppText variant="heading">{t('settings.reminders')}</AppText>
+        <IconTitle icon="bell-outline" title={t('settings.reminders')} />
         <AppText muted>{t('settings.remindersBody')}</AppText>
         {notificationsAllowed === false ? (
           <View style={styles.group} testID="notifications-off">
@@ -87,7 +88,7 @@ export default function SettingsScreen() {
       </Card>
 
       <Card>
-        <AppText variant="heading">{t('settings.language')}</AppText>
+        <IconTitle icon="translate" title={t('settings.language')} />
         <View style={styles.chips}>
           {LANGUAGE_OPTIONS.map((option) => (
             <Chip
@@ -102,12 +103,12 @@ export default function SettingsScreen() {
       </Card>
 
       <Card>
-        <AppText variant="heading">{t('settings.about')}</AppText>
+        <IconTitle icon="information-outline" title={t('settings.about')} />
         <AppText muted>{t('settings.aboutBody')}</AppText>
         <Button
           label={t('settings.openFoodFacts')}
           icon="open-in-new"
-          variant="secondary"
+          variant="tonal"
           accessibilityRole="link"
           onPress={() => void Linking.openURL('https://world.openfoodfacts.org')}
         />
