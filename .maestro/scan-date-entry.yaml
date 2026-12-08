@@ -1,0 +1,23 @@
+appId: io.github.mstfmert.shelfwise
+name: Opens date reading from the add screen and still offers a photo without the camera
+---
+- runFlow: subflows/launch-fresh.yaml
+- openLink: shelfwise://add-item
+- extendedWaitUntil:
+    visible:
+      id: scan-date
+    timeout: 10000
+- tapOn:
+    id: scan-date
+- extendedWaitUntil:
+    visible:
+      id: scan-date-screen
+    timeout: 10000
+# The camera is denied in these flows: the screen asks for it and offers a photo instead.
+- assertVisible:
+    id: scan-date-permission
+- assertVisible:
+    id: scan-date-photo
+- back
+- assertVisible:
+    id: item-name

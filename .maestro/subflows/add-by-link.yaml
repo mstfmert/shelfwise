@@ -1,0 +1,25 @@
+appId: io.github.mstfmert.shelfwise
+---
+# Adds ${NAME} with the quick best-before choice ${QUICK} through the deep link the
+# home screen widget uses for "add the first item".
+- openLink: shelfwise://add-item
+- extendedWaitUntil:
+    visible:
+      id: item-name
+    timeout: 10000
+- tapOn:
+    id: item-name
+- inputText: ${NAME}
+- pressKey: Enter
+- tapOn:
+    id: quick-${QUICK}
+- scrollUntilVisible:
+    element:
+      id: save-item
+    direction: DOWN
+- tapOn:
+    id: save-item
+- extendedWaitUntil:
+    notVisible:
+      id: save-item
+    timeout: 10000

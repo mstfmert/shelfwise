@@ -1,0 +1,40 @@
+appId: io.github.mstfmert.shelfwise
+name: Suggests a recipe for food that expires soon and shops for what is missing
+---
+- runFlow: subflows/launch-fresh.yaml
+- runFlow:
+    file: subflows/add-by-link.yaml
+    env:
+      NAME: Whole milk
+      QUICK: days3
+- runFlow:
+    file: subflows/add-by-link.yaml
+    env:
+      NAME: Eggs
+      QUICK: weeks2
+- tapOn: 'Today'
+- scrollUntilVisible:
+    element:
+      id: today-recipes
+    direction: DOWN
+- assertVisible:
+    id: today-recipe-0
+    text: '.*French toast.*'
+- tapOn:
+    id: today-recipes-all
+- assertVisible:
+    id: recipe-0
+- tapOn:
+    id: recipe-0
+- extendedWaitUntil:
+    visible:
+      id: recipe-screen
+    timeout: 10000
+- assertVisible: 'French toast'
+- scrollUntilVisible:
+    element:
+      id: recipe-add-missing
+    direction: DOWN
+- tapOn:
+    id: recipe-add-missing
+- assertVisible: 'On your shopping list'
