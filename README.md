@@ -4,8 +4,9 @@ Scan a grocery barcode, see what is in it, and keep track of when it expires.
 
 Shelfwise is a local-first React Native app (Expo, TypeScript). It looks products up in
 [Open Food Facts](https://world.openfoodfacts.org), keeps your pantry in SQLite on the device, shows
-each morning what to use first, reminds you before food goes off, keeps a shopping list, and tracks how
-much you used versus threw away each month, in items and in money. No account and no backend: your data
+each morning what to use first, reminds you before food goes off, reads the printed expiry date with the
+camera, suggests recipes for what needs using up, keeps a shopping list and a home screen widget, and
+tracks how much you used versus threw away each month, in items and in money. No account and no backend: your data
 never leaves the phone, and a JSON backup moves it to a new one.
 
 <p>
@@ -28,6 +29,11 @@ never leaves the phone, and a JSON backup moves it to a new one.
   <img src="docs/screenshots/pantry-de.png" alt="The pantry in German" width="240">
   <img src="docs/screenshots/notification.png" alt="An Android notification from Shelfwise" width="240">
 </p>
+<p>
+  <img src="docs/screenshots/scan-date.png" alt="Reading the date: the camera read BEST BEFORE 19.12.2026 off a milk label and offers it, with the production date left out" width="240">
+  <img src="docs/screenshots/recipes.png" alt="Recipe suggestions: a spinach and cheese frittata first because the spinach expires in three days, then French toast and pancakes for the milk, each with what is still to buy" width="240">
+  <img src="docs/screenshots/widget.png" alt="The Use soon widget on the Android home screen, listing three items with their days left" width="240">
+</p>
 
 ## Features
 
@@ -40,6 +46,19 @@ never leaves the phone, and a JSON backup moves it to a new one.
 - **Batch scanning** after a shop: switch the scanner to "Several", scan everything (a repeat of the
   same code within a moment is ignored), then review names, places and dates on one screen and add it
   all at once.
+- **Reading the expiry date** off the pack: the camera takes one photo, text recognition runs on the
+  device (ML Kit), and a parser finds the dates in it: `15.06.2027`, `2027-06-15`, `15 JUN 2027`,
+  `06/2027` (end of month) and German and Turkish month names, with common OCR slips (`O` for `0`,
+  `l` for `1`) repaired. A date after "EXP", "MHD" or "SKT" wins over one after "PROD", and an
+  ambiguous `05/06/2027` is offered both ways. You pick the right one; the photo is deleted straight away.
+  A photo from the gallery works too.
+- **Recipe suggestions** from a bundled catalogue of 27 recipes in three languages, matched against the
+  pantry by ingredient (`Vollmilch` and `süt` both count as milk). Recipes that rescue food expiring in
+  the next three days rank first; a recipe page shows what you have, what is missing, and puts the
+  missing ingredients on the shopping list in one tap. Works offline, like the rest of the app.
+- **Home screen widget** (Android): "Use soon" lists the items to use first with their days left,
+  in the app's language and the system's light or dark theme. A row opens that item; it resizes from
+  one row to six and updates whenever the pantry changes.
 - **Product details** from Open Food Facts: Nutri-Score, NOVA group, allergens, additives and
   nutrients per 100 g or 100 ml, with low/moderate/high levels based on the UK FSA front-of-pack
   thresholds (halved for drinks).
@@ -91,9 +110,12 @@ Built against the requirements the European Accessibility Act points to (EN 301 
 
 ```
 src/
-  app/            Expo Router screens (tabs; product, item, add-item, shopping, batch, onboarding)
+  app/            Expo Router screens (tabs; product, item, add-item, scan-date, recipes, shopping,
+                  batch, onboarding)
   domain/         Pure TypeScript: dates, expiry, stats, money, backup format, barcode validation,
-                  nutrient levels, reminder planning
+                  nutrient levels, reminder planning, expiry-date text parsing, recipe matching
+  ocr/            On-device text recognition (expo-text-extractor)
+  widget/         Android home screen widget: model, layout, headless task handler
   api/            Open Food Facts client: zod parsing, typed errors, timeout
   db/             SQLite schema migrations and repositories behind a small SqlDatabase interface
   data/           TanStack Query hooks, network-first product loader with cache fallback
@@ -127,6 +149,13 @@ Decisions worth knowing:
   (offline, timeout, 5xx, rate limit). A "not found" answer is never masked by an old cache entry.
 - **Server state lives in TanStack Query, UI state in Zustand.** Query retries skip errors that
   cannot succeed on retry (invalid barcode, not found, bad response).
+- **The widget is drawn in a headless JS task.** Android may ask for it while the app is closed, so the
+  task handler opens its own SQLite connection, loads the language from persisted settings and closes
+  the connection again. While the app runs, a hook redraws it whenever the pantry query changes.
+- **Recipes are a bundled catalogue, not an API.** Free recipe APIs either forbid use in published apps
+  or need a key in the app; a catalogue keeps the app offline and the data on the phone. Ingredient
+  matching works on folded words in three languages and is unit-tested together with the catalogue's
+  integrity (every recipe complete in every language).
 - **Reminders are rebuilt from the pantry** on every change (cancel all, schedule again), capped at
   60 to stay under the iOS limit of 64 pending notifications.
 
@@ -177,16 +206,19 @@ npm run test:coverage
 npm run e2e            # Maestro flows, against a running app on an emulator or device
 ```
 
-- **246 Jest tests in 25 suites**: domain rules (expiry, search, partial use, money, backup validation), the Open
+- **315 Jest tests in 30 suites**: domain rules (expiry, search, partial use, money, backup validation, reading
+  dates out of OCR text, recipe matching and the recipe catalogue's integrity), the Open
   Food Facts client against recorded API responses, repositories on a real SQLite database (pantry, shopping list,
   backup and restore), the product loader's cache fallback, reminder scheduling, the batch store, contrast ratios,
-  shared components, and the Today, scan, pantry, item, shopping list, batch, onboarding and settings screens with
-  React Native Testing Library.
-- **Coverage**: about 83 % of statements overall; 96 % in `domain`, 94 % in `api`, 99 % in `db`.
+  shared components, the home screen widget (its model, layout and headless task handler), and the Today, scan,
+  pantry, item, shopping list, batch, date reading, recipes, onboarding and settings screens with React Native
+  Testing Library.
+- **Coverage**: about 86 % of statements overall; 97 % in `domain`, 94 % in `api`, 99 % in `db`.
 - **Maestro flows** in `.maestro/`: the introduction, invalid barcode, product details, adding an item and
   marking it used by swiping and from its page (with undo), using part of a multipack, giving it a price and moving
-  the rest to the freezer, adding an unknown product by name, the shopping list (tick an item and put it away), and
-  scanning several products in a row. Flows tagged `network` call the live Open Food
+  the rest to the freezer, adding an unknown product by name, the shopping list (tick an item and put it away),
+  scanning several products in a row, a recipe suggestion that puts the missing ingredients on the list, and
+  opening date reading without camera access. Flows tagged `network` call the live Open Food
   Facts API.
 - **CI** (GitHub Actions) runs typecheck, ESLint, Prettier and the Jest suite with coverage on every
   push and pull request.
@@ -194,7 +226,7 @@ npm run e2e            # Maestro flows, against a running app on an emulator or 
 TypeScript runs in strict mode with `noUncheckedIndexedAccess`; `any` and non-null assertions are
 lint errors, and so is any untranslated string in JSX.
 
-## Building
+## Building and releasing
 
 The project is set up for [EAS Build](https://docs.expo.dev/build/introduction/) (`eas.json`):
 
@@ -203,7 +235,9 @@ npx eas-cli build --profile preview --platform android      # installable APK
 npx eas-cli build --profile production --platform android   # Play Store bundle
 ```
 
-This needs an Expo account; nothing in the repository is tied to one.
+This needs an Expo account; nothing in the repository is tied to one. [`docs/release.md`](docs/release.md)
+walks through the Play Store release, and the store texts in three languages, the
+[privacy policy](docs/privacy-policy.md) and the Data safety answers are in `docs/`.
 
 ## Data and credits
 
@@ -214,7 +248,7 @@ the [Database Contents License](https://opendatacommons.org/licenses/dbcl/1-0/).
 licensed [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) by their contributors. The
 app credits Open Food Facts on every product screen and in settings.
 
-Requests identify the app with a `User-Agent` of `Shelfwise/0.1 (+https://github.com/mstfmert/shelfwise)`,
+Requests identify the app with a `User-Agent` of `Shelfwise/1.0 (+https://github.com/mstfmert/shelfwise)`,
 as the Open Food Facts API asks of all clients. Read-only lookups need no account.
 
 Nutri-Score and NOVA values are shown as published by Open Food Facts; Shelfwise does not compute
@@ -223,14 +257,15 @@ them. The app is not medical or dietary advice.
 ## What this project demonstrates
 
 - A complete React Native app with Expo SDK 58, Expo Router (typed routes), strict TypeScript,
-  TanStack Query, Zustand, expo-sqlite, expo-camera, expo-notifications and Reanimated.
+  TanStack Query, Zustand, expo-sqlite, expo-camera, expo-notifications, Reanimated, on-device text
+  recognition (ML Kit) and an Android home screen widget rendered from React in a headless JS task.
 - Local-first data: versioned SQLite migrations, a repository layer tested against a real database,
   and an offline cache for API responses.
 - Defensive API integration: schema validation with zod, typed error kinds, timeouts, selective
   retries and user-facing messages for each failure.
 - Accessibility to WCAG 2.1 AA level, including automated contrast tests and screen-reader actions.
 - Internationalisation in three languages with typed keys and plural rules.
-- Testing at three levels (246 unit and component tests, screen tests, Maestro end-to-end flows)
+- Testing at three levels (315 unit and component tests, screen tests, Maestro end-to-end flows)
   and CI on GitHub Actions.
 
 ## License
