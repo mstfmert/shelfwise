@@ -56,8 +56,17 @@ count as sharing.
 - **News app:** no. **COVID-19 contact tracing:** no. **Government app:** no.
 - **Health apps declaration:** none. Nutri-Score and NOVA are shown as published by Open Food Facts;
   the app gives no medical advice.
-- **Permissions:** `CAMERA` (barcodes and expiry dates), `POST_NOTIFICATIONS` (expiry reminders),
-  `RECEIVE_BOOT_COMPLETED` / exact alarm permissions if the merged manifest lists them (reminders
-  survive a restart). No location, contacts, microphone or storage permission; `RECORD_AUDIO` is
-  blocked in `app.json`.
+- **Permissions** in the merged release manifest (checked with `aapt2 dump badging` on 1.0.0):
+  - `CAMERA`: barcodes and expiry dates.
+  - `POST_NOTIFICATIONS`, `RECEIVE_BOOT_COMPLETED`, `WAKE_LOCK`, `VIBRATE`: expiry reminders, which
+    are rescheduled after a restart.
+  - `INTERNET`, `ACCESS_NETWORK_STATE`, `ACCESS_WIFI_STATE`: Open Food Facts lookups and the offline
+    message.
+  - `FOREGROUND_SERVICE`, `com.google.android.c2dm.permission.RECEIVE`, the launcher badge permissions
+    and `BIND_GET_INSTALL_REFERRER_SERVICE` come from libraries (expo-notifications and Google Play
+    services). The app does not register for push messages and reads no install referrer.
+  - Blocked in `app.json` (`android.blockedPermissions`): `RECORD_AUDIO`, `SYSTEM_ALERT_WINDOW`,
+    `READ_EXTERNAL_STORAGE`, `WRITE_EXTERNAL_STORAGE`. None is needed: photos and backup files are opened
+    through the system file picker, and backups are written to the app's own cache before sharing.
+  - No location, contacts, microphone or storage permission.
 - **Privacy policy URL:** the published copy of [`docs/privacy-policy.md`](../privacy-policy.md).

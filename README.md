@@ -2,6 +2,9 @@
 
 Scan a grocery barcode, see what is in it, and keep track of when it expires.
 
+**Download:** the Android APK (Android 7.0 or newer) is on the
+[latest release](https://github.com/mstfmert/shelfwise/releases/latest). Shelfwise is not on Google Play yet.
+
 Shelfwise is a local-first React Native app (Expo, TypeScript). It looks products up in
 [Open Food Facts](https://world.openfoodfacts.org), keeps your pantry in SQLite on the device, shows
 each morning what to use first, reminds you before food goes off, reads the printed expiry date with the
