@@ -107,6 +107,17 @@ describe('TodayScreen', () => {
     await waitFor(() => expect(screen.queryByLabelText('Milk, Expires tomorrow')).toBeNull());
   });
 
+  it('suggests recipes for what is in the pantry and opens them', async () => {
+    await seed();
+    await render(<TodayScreen />, { wrapper });
+
+    expect(await screen.findByText('Cook with what you have')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId('today-recipe-0'));
+    expect(router.push).toHaveBeenCalledWith(expect.objectContaining({ pathname: '/recipe/[id]' }));
+    await fireEvent.press(screen.getByTestId('today-recipes-all'));
+    expect(router.push).toHaveBeenCalledWith('/recipes');
+  });
+
   it('shows the shopping list and opens it', async () => {
     await mockRepositories.shopping.add({ name: 'Butter' }, today);
     await mockRepositories.shopping.add({ name: 'Jam' }, today);

@@ -23,6 +23,7 @@ import { DatabaseProvider } from '@/data/database';
 import { initI18n } from '@/i18n';
 import { initErrorReporting, isErrorReportingEnabled, reportError } from '@/monitoring/sentry';
 import { useReminderSync } from '@/notifications/useReminderSync';
+import { useWidgetSync } from '@/widget/useWidgetSync';
 import { useSettingsHydrated, useSettingsStore } from '@/state/settingsStore';
 import { Snackbar } from '@/ui/components/Snackbar';
 import { fonts, usePalette } from '@/ui/theme';
@@ -65,6 +66,7 @@ function AppShell() {
 
   useAppFocus();
   useReminderSync(remindersRevision);
+  useWidgetSync();
   useEffect(() => {
     initI18n(language);
   }, [language, i18n]);
@@ -87,6 +89,9 @@ function AppShell() {
           <Stack.Screen name="add-item" options={{ title: t('addItem.title'), presentation: 'modal' }} />
           <Stack.Screen name="shopping" options={{ title: t('shopping.title') }} />
           <Stack.Screen name="batch" options={{ title: t('batch.title'), presentation: 'modal' }} />
+          <Stack.Screen name="scan-date" options={{ title: t('scanDate.title'), presentation: 'modal' }} />
+          <Stack.Screen name="recipes" options={{ title: t('recipes.title') }} />
+          <Stack.Screen name="recipe/[id]" options={{ title: t('recipes.title') }} />
         </Stack.Protected>
         <Stack.Protected guard={!onboardingDone}>
           <Stack.Screen name="onboarding" options={{ headerShown: false, animation: 'fade' }} />

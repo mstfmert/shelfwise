@@ -36,3 +36,24 @@ jest.mock('expo-sqlite/kv-store', () => {
     },
   };
 });
+
+// Text recognition is a native module (ML Kit); tests set what it "reads" per case.
+jest.mock('expo-text-extractor', () => ({
+  isSupported: true,
+  extractTextFromImage: jest.fn(async () => []),
+}));
+
+// Home screen widgets are drawn natively (and the module looks up its TurboModule on import);
+// render widget trees as plain views so their content can be asserted.
+jest.mock('react-native-android-widget', () => {
+  const { Text, View } = jest.requireActual<typeof import('react-native')>('react-native');
+  return {
+    FlexWidget: ({ children, ...props }: { children?: import('react').ReactNode }) => (
+      <View {...props}>{children}</View>
+    ),
+    TextWidget: ({ text }: { text: string }) => <Text>{text}</Text>,
+    IconWidget: () => null,
+    requestWidgetUpdate: jest.fn(async () => undefined),
+    registerWidgetTaskHandler: jest.fn(),
+  };
+});

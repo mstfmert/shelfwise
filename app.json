@@ -2,7 +2,7 @@
   "expo": {
     "name": "Shelfwise",
     "slug": "shelfwise",
-    "version": "0.1.0",
+    "version": "1.0.0",
     "scheme": "shelfwise",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -11,7 +11,7 @@
       "bundleIdentifier": "io.github.mstfmert.shelfwise",
       "supportsTablet": false,
       "infoPlist": {
-        "NSCameraUsageDescription": "Shelfwise uses the camera to scan product barcodes."
+        "NSCameraUsageDescription": "Shelfwise uses the camera to scan product barcodes and to read the expiry date printed on a pack."
       }
     },
     "android": {
@@ -37,7 +37,7 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Shelfwise uses the camera to scan product barcodes.",
+          "cameraPermission": "Shelfwise uses the camera to scan product barcodes and to read the expiry date printed on a pack.",
           "recordAudioAndroid": false
         }
       ],
@@ -63,7 +63,32 @@
           }
         }
       ],
-      "expo-sharing"
+      "expo-sharing",
+      [
+        "react-native-android-widget",
+        {
+          "fonts": [
+            "./node_modules/@expo-google-fonts/inter/400Regular/Inter_400Regular.ttf",
+            "./node_modules/@expo-google-fonts/inter/600SemiBold/Inter_600SemiBold.ttf",
+            "./node_modules/@expo-google-fonts/inter/700Bold/Inter_700Bold.ttf",
+            "./node_modules/@expo/vector-icons/build/vendor/react-native-vector-icons/Fonts/MaterialCommunityIcons.ttf"
+          ],
+          "widgets": [
+            {
+              "name": "UseSoon",
+              "label": "Use soon",
+              "description": "The food in your pantry to use first.",
+              "minWidth": "250dp",
+              "minHeight": "110dp",
+              "targetCellWidth": 4,
+              "targetCellHeight": 2,
+              "resizeMode": "horizontal|vertical",
+              "updatePeriodMillis": 10800000,
+              "previewImage": "./assets/widget-preview.png"
+            }
+          ]
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true

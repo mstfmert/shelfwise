@@ -9,6 +9,7 @@ import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import { useActiveItems, useResolvedItems, useShoppingList } from '@/data/queries';
 import { useItemActions } from '@/data/useItemActions';
+import { useRecipeSuggestions } from '@/data/useRecipeSuggestions';
 import { useToday } from '@/data/useToday';
 import { atLocalTime } from '@/domain/dates';
 import { countByStatus, daysUntilExpiry, getExpiryStatus, sortByExpiry } from '@/domain/expiry';
@@ -22,6 +23,7 @@ import { Button } from '@/ui/components/Button';
 import { Card } from '@/ui/components/Card';
 import { ExpiryPill } from '@/ui/components/ExpiryPill';
 import { ProgressRing } from '@/ui/components/ProgressRing';
+import { RecipeCard } from '@/ui/components/RecipeCard';
 import { SectionHeader } from '@/ui/components/SectionHeader';
 import { Skeleton } from '@/ui/components/Skeleton';
 import { LOCATION_ICONS, Thumbnail } from '@/ui/components/Thumbnail';
@@ -31,6 +33,7 @@ import { elevation, fonts, MIN_TOUCH_TARGET, radius, spacing, usePalette, type P
 
 /** How many items the "use these first" strip shows at most. */
 const URGENT_LIMIT = 10;
+const RECIPE_LIMIT = 3;
 
 function greetingKey(hour: number) {
   if (hour < 12) return 'today.greeting.morning';
@@ -330,6 +333,42 @@ function ShoppingCard() {
   );
 }
 
+/** Up to three recipes that use what is in the pantry, food that expires soon first. */
+function CookSection() {
+  const { t } = useTranslation();
+  const { suggestions, language } = useRecipeSuggestions();
+  const top = suggestions.slice(0, RECIPE_LIMIT);
+  if (top.length === 0) return null;
+  return (
+    <Animated.View entering={enter(3)} style={styles.section}>
+      <SectionHeader
+        title={t('today.cook')}
+        actionLabel={t('today.seeAll')}
+        onAction={() => router.push('/recipes')}
+        actionTestID="today-recipes-all"
+      />
+      <FlatList
+        horizontal
+        data={top}
+        keyExtractor={(item) => item.recipe.id}
+        renderItem={({ item, index }) => (
+          <RecipeCard
+            suggestion={item}
+            language={language}
+            onPress={() => router.push({ pathname: '/recipe/[id]', params: { id: item.recipe.id } })}
+            style={styles.recipeCard}
+            testID={`today-recipe-${index}`}
+          />
+        )}
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.urgentList}
+        style={styles.bleed}
+        testID="today-recipes"
+      />
+    </Animated.View>
+  );
+}
+
 function EmptyToday() {
   const { t } = useTranslation();
   const palette = usePalette();
@@ -447,6 +486,8 @@ export default function TodayScreen() {
             )}
           </Animated.View>
 
+          <CookSection />
+
           <Animated.View entering={enter(3)} style={styles.section}>
             <SectionHeader title={t('today.places')} />
             <View style={styles.places}>
@@ -500,6 +541,7 @@ const styles = StyleSheet.create({
   centerText: { textAlign: 'center' },
   bleed: { marginHorizontal: -spacing.lg },
   urgentList: { paddingHorizontal: spacing.lg, gap: spacing.md, paddingVertical: spacing.xs },
+  recipeCard: { width: 236 },
   urgent: { width: 192, padding: spacing.md },
   urgentBody: { gap: spacing.sm },
   urgentName: { minHeight: 46 },

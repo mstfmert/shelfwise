@@ -7,7 +7,7 @@ export const OFF_BASE_URL = 'https://world.openfoodfacts.org';
  * Open Food Facts asks every client to identify itself with an app name and a
  * way to reach the maintainers. See https://openfoodfacts.github.io/openfoodfacts-server/api/
  */
-export const USER_AGENT = 'Shelfwise/0.1 (+https://github.com/mstfmert/shelfwise)';
+export const USER_AGENT = 'Shelfwise/1.0 (+https://github.com/mstfmert/shelfwise)';
 export const REQUEST_TIMEOUT_MS = 10_000;
 
 const FIELDS = [

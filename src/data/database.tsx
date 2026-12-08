@@ -9,7 +9,8 @@ import { createShoppingRepository } from '@/db/shoppingRepository';
 
 export const DATABASE_NAME = 'shelfwise.db';
 
-async function initDatabase(db: SQLiteDatabase): Promise<void> {
+/** WAL mode, foreign keys and migrations: run on every connection the app opens. */
+export async function initDatabase(db: SQLiteDatabase): Promise<void> {
   await db.execAsync('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
   await migrate(db);
 }

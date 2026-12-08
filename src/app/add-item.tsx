@@ -1,6 +1,6 @@
 import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   AccessibilityInfo,
@@ -29,6 +29,8 @@ import {
 } from '@/domain/pantry';
 import { reportError } from '@/monitoring/sentry';
 import { requestNotificationPermission } from '@/notifications/reminderScheduler';
+import { canReadText } from '@/ocr/readText';
+import { useDateScanStore } from '@/state/dateScanStore';
 import { useSettingsStore } from '@/state/settingsStore';
 import { useToastStore } from '@/state/toastStore';
 import { AppText } from '@/ui/components/AppText';
@@ -91,6 +93,19 @@ function ItemForm({ item, params }: { item: PantryItem | null; params: Params })
   const [priceText, setPriceText] = useState(() => priceToInput(item?.priceCents ?? null, separator));
   const [priceError, setPriceError] = useState(false);
   const priceExample = `2${separator}49`;
+  // A date picked on the date scanner comes back through the store.
+  useEffect(
+    () =>
+      useDateScanStore.subscribe(({ picked, clear }) => {
+        if (!picked) return;
+        setExpiryDate(picked);
+        clear();
+        AccessibilityInfo.announceForAccessibility(
+          t('addItem.expiryRead', { date: formatDate(picked, i18n.language) }),
+        );
+      }),
+    [t, i18n.language],
+  );
 
   const onPicked = (event: DateTimePickerEvent, date?: Date) => {
     setShowPicker(Platform.OS === 'ios');
@@ -284,13 +299,25 @@ function ItemForm({ item, params }: { item: PantryItem | null; params: Params })
               );
             })}
           </View>
-          <Button
-            label={t('addItem.pickDate')}
-            icon="calendar-month-outline"
-            variant="tonal"
-            onPress={() => setShowPicker(true)}
-            testID="pick-date"
-          />
+          <View style={styles.dateButtons}>
+            <Button
+              label={t('addItem.pickDate')}
+              icon="calendar-month-outline"
+              variant="tonal"
+              onPress={() => setShowPicker(true)}
+              testID="pick-date"
+            />
+            {canReadText ? (
+              <Button
+                label={t('addItem.scanDate')}
+                icon="text-recognition"
+                variant="secondary"
+                accessibilityHint={t('addItem.scanDateHint')}
+                onPress={() => router.push('/scan-date')}
+                testID="scan-date"
+              />
+            ) : null}
+          </View>
           {showPicker ? (
             <DateTimePicker
               value={atLocalTime(expiryDate, 12)}
@@ -328,4 +355,5 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
   },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  dateButtons: { gap: spacing.sm },
 });
